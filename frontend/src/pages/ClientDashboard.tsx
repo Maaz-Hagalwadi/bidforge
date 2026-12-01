@@ -1,18 +1,24 @@
 import { useTheme } from '@/context/ThemeContext';
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { NotificationBell } from '@/components/NotificationBell';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { CLIENT_SIDEBAR, withActive } from '@/constants/sidebar';
 import { useAuth } from '@/context/AuthContext';
 import { dashboardApi } from '@/api/dashboard';
+import { jobsApi } from '@/api/jobs';
+import { contractsApi } from '@/api/contracts';
+import { milestonesApi } from '@/api/milestones';
 import { Navbar } from '@/components/Navbar';
 import { Footer } from '@/components/Footer';
 import { ProfileDropdown } from '@/components/ui/ProfileDropdown';
-import { PageLoader } from '@/components/ui/PageLoader';
 import { MobileNavDrawer } from '@/components/MobileNavDrawer';
-import type { ClientDashboardData, RecentProject } from '@/types/dashboard';
+import type { RecommendedFreelancer } from '@/types/dashboard';
+import type { JobResponse } from '@/types/job';
+import type { ContractResponse } from '@/types/contract';
+import type { MilestoneResponse } from '@/types/milestone';
 import { AiChatBot } from '@/components/AiChatBot';
 import { OnboardingWizard } from '@/components/OnboardingWizard';
+import { ProPlanCard } from '@/components/ui/ProPlanCard';
 
 
 
@@ -22,168 +28,187 @@ function getInitials(name: string) {
   return name.split(' ').map(w => w[0]).join('').toUpperCase().slice(0, 2);
 }
 
-function mapProject(p: RecentProject): {
-  title: string; status: string; statusCls: string; meta: string; extra: string;
-} {
-  const statusMap = {
-    OPEN:      { label: 'Open',      cls: 'bg-green-500/10 text-green-600' },
-    ASSIGNED:  { label: 'Assigned',  cls: 'bg-green-500/10 text-green-600' },
-    COMPLETED: { label: 'Completed', cls: 'bg-slate-500/10 text-slate-500' },
-  };
-  const { label, cls } = statusMap[p.status] ?? { label: p.status, cls: 'bg-slate-500/10 text-slate-500' };
+const money = (n: number) =>
+  `$${n.toLocaleString(undefined, { maximumFractionDigits: n % 1 === 0 ? 0 : 2 })}`;
 
-  let meta = '';
-  let extra = '';
+function timeAgo(iso?: string) {
+  if (!iso) return '';
+  const mins = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60000));
+  if (mins < 60) return mins <= 1 ? 'just now' : `${mins}m ago`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs}h ago`;
+  const days = Math.floor(hrs / 24);
+  return days < 30 ? `${days}d ago` : new Date(iso).toLocaleDateString();
+}
 
-  if (p.status === 'OPEN') {
-    const parts = [];
-    if (p.postedTime) parts.push(`Posted ${p.postedTime}`);
-    if (p.bidsReceived) parts.push(`${p.bidsReceived} Bids Received`);
-    if (p.budget)      parts.push(`Budget: ${p.budget}`);
-    meta = parts.join(' • ');
-    extra = 'bids';
-  } else if (p.status === 'ASSIGNED') {
-    const parts = [];
-    if (p.assignedTo) parts.push(`Contracted to ${p.assignedTo}`);
-    if (p.milestonesCompleted != null && p.totalMilestones != null)
-      parts.push(`Milestones: ${p.milestonesCompleted}/${p.totalMilestones} Completed`);
-    if (p.dueDate) parts.push(`Due: ${p.dueDate}`);
-    meta = parts.join(' • ');
-    extra = p.totalValue ? `$${p.totalValue.toLocaleString()}` : '—';
+function formatBudget(j: JobResponse) {
+  const suffix = j.budgetType === 'HOURLY' ? '/hr' : '';
+  if (j.budgetMin && j.budgetMax && j.budgetMin !== j.budgetMax) return `${money(j.budgetMin)}–${money(j.budgetMax)}${suffix}`;
+  return `${money(j.budgetMax || j.budgetMin || 0)}${suffix}`;
+}
+
+const STATUS_STYLE: Record<JobResponse['status'], { label: string; cls: string; dot: string }> = {
+  DRAFT:     { label: 'Draft',       cls: 'bg-slate-500/10 text-slate-600 dark:text-slate-300', dot: 'bg-slate-400' },
+  OPEN:      { label: 'Open',        cls: 'bg-blue-500/10 text-blue-700 dark:text-blue-300',    dot: 'bg-secondary' },
+  ASSIGNED:  { label: 'In progress', cls: 'bg-amber-500/10 text-amber-700 dark:text-amber-300', dot: 'bg-amber-500' },
+  COMPLETED: { label: 'Completed',   cls: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300', dot: 'bg-emerald-500' },
+  CANCELLED: { label: 'Archived',    cls: 'bg-slate-500/10 text-slate-500', dot: 'bg-slate-300' },
+};
+
+// ── Small building blocks ─────────────────────────────────────
+
+function Skeleton({ className = '' }: { className?: string }) {
+  return <div className={`animate-pulse rounded-md bg-slate-200/70 dark:bg-white/10 ${className}`} />;
+}
+
+function StatCard({ icon, label, value, sub, loading }: { icon: string; label: string; value: string; sub?: string; loading: boolean }) {
+  return (
+    <div className="tonal-card p-4 md:p-5 rounded-xl flex flex-col gap-3">
+      <div className="w-9 h-9 rounded-lg bg-secondary/10 flex items-center justify-center">
+        <span aria-hidden="true" className="material-symbols-outlined text-secondary text-[20px]">{icon}</span>
+      </div>
+      {loading ? (
+        <div className="space-y-2"><Skeleton className="h-7 w-16" /><Skeleton className="h-3 w-24" /></div>
+      ) : (
+        <div>
+          <p className="text-h2 font-bold text-on-surface leading-none">{value}</p>
+          <p className="text-on-surface-variant text-label-md mt-1.5">{label}</p>
+          {sub && <p className="text-xs text-on-surface-variant/80 mt-1">{sub}</p>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+interface AttentionItem { key: string; icon: string; tone: string; title: string; detail: string; to: string; cta: string }
+
+function AttentionList({ items, loading }: { items: AttentionItem[]; loading: boolean }) {
+  return (
+    <section className="tonal-card rounded-xl overflow-hidden" aria-labelledby="attention-title">
+      <div className="px-5 md:px-6 py-4 border-b border-slate-100 dark:border-white/10 flex items-center justify-between gap-3">
+        <div>
+          <h2 id="attention-title" className="text-sm font-semibold text-on-surface">Needs your attention</h2>
+          <p className="text-xs text-on-surface-variant mt-0.5">Bids, submissions and payments waiting on you</p>
+        </div>
+        {!loading && items.length > 0 && (
+          <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-secondary text-white">{items.length}</span>
+        )}
+      </div>
+
+      {loading ? (
+        <div className="p-5 space-y-4">
+          {[0, 1, 2].map(i => (
+            <div key={i} className="flex items-center gap-3"><Skeleton className="w-9 h-9 rounded-lg" /><div className="flex-1 space-y-2"><Skeleton className="h-3.5 w-1/2" /><Skeleton className="h-3 w-1/3" /></div></div>
+          ))}
+        </div>
+      ) : items.length === 0 ? (
+        <div className="px-6 py-10 text-center">
+          <div className="w-12 h-12 rounded-full bg-emerald-500/10 flex items-center justify-center mx-auto mb-3">
+            <span aria-hidden="true" className="material-symbols-outlined text-emerald-600 text-[26px]">task_alt</span>
+          </div>
+          <p className="text-sm font-semibold text-on-surface">You're all caught up</p>
+          <p className="text-xs text-on-surface-variant mt-1">New bids, submissions and payment requests will show up here.</p>
+        </div>
+      ) : (
+        <ul className="divide-y divide-slate-100 dark:divide-white/10">
+          {items.map(item => (
+            <li key={item.key}>
+              <Link to={item.to} className="flex items-center gap-3 px-5 md:px-6 py-3.5 hover:bg-slate-50 dark:hover:bg-white/5 transition-colors group">
+                <span className={`w-9 h-9 rounded-lg flex items-center justify-center flex-shrink-0 ${item.tone}`}>
+                  <span aria-hidden="true" className="material-symbols-outlined text-[20px]">{item.icon}</span>
+                </span>
+                <span className="flex-1 min-w-0">
+                  <span className="block text-sm font-semibold text-on-surface truncate">{item.title}</span>
+                  <span className="block text-xs text-on-surface-variant truncate">{item.detail}</span>
+                </span>
+                <span className="hidden sm:inline text-xs font-semibold text-secondary group-hover:underline flex-shrink-0">{item.cta}</span>
+                <span aria-hidden="true" className="material-symbols-outlined text-[18px] text-on-surface-variant group-hover:text-secondary flex-shrink-0">chevron_right</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function ProjectRow({ job, contract }: { job: JobResponse; contract?: ContractResponse }) {
+  const st = STATUS_STYLE[job.status];
+  const to =
+    job.status === 'OPEN' ? `/client/jobs/${job.id}/bids`
+    : contract ? `/contracts/${contract.id}`
+    : '/client/jobs';
+
+  const meta: string[] = [];
+  if (job.status === 'OPEN' || job.status === 'DRAFT') {
+    meta.push(`Posted ${timeAgo(job.createdAt)}`);
+    if (job.status === 'OPEN') meta.push(`${job.bidsCount ?? 0} ${(job.bidsCount ?? 0) === 1 ? 'bid' : 'bids'}`);
+    meta.push(formatBudget(job));
   } else {
-    meta = p.description ?? (p.paidOut ? 'Completed and paid out' : 'Completed');
-    extra = p.paidOut ? 'paid' : '';
+    const who = contract?.freelancerName ?? job.assignedFreelancerName;
+    if (who) meta.push(`with ${who}`);
+    if (contract?.amount) meta.push(money(contract.amount));
+    if (job.status === 'ASSIGNED' && contract?.status === 'SUBMITTED') meta.push('Work submitted');
   }
 
-  return { title: p.title, status: label, statusCls: cls, meta, extra };
-}
-
-// ── StatCard ──────────────────────────────────────────────────
-
-function StatCard({ icon, label, value, trend, trendColor }: { icon: string; label: string; value: string; trend: string; trendColor: string }) {
   return (
-    <div className="tonal-card p-4 rounded-xl flex flex-col gap-2">
-      <div className="flex items-center justify-between">
-        <span className="material-symbols-outlined text-secondary text-[20px]">{icon}</span>
-        {trend && <span className={`font-bold text-label-sm ${trendColor}`}>{trend}</span>}
-      </div>
-      <div className="flex flex-col items-center md:items-start">
-        <h3 className="text-h2 font-bold text-on-surface">{value}</h3>
-        <p className="text-on-surface-variant text-label-md text-center md:text-left">{label}</p>
-      </div>
-    </div>
-  );
-}
-
-// ── ProjectRow ────────────────────────────────────────────────
-
-function ProjectRow({ title, status, statusCls, meta, extra, onAction }: { title: string; status: string; statusCls: string; meta: string; extra: string; onAction: () => void }) {
-  return (
-    <div className="px-4 md:px-6 py-4 flex flex-col gap-3 hover:bg-slate-50 transition-colors">
-      <div className="flex items-start justify-between gap-3">
+    <li>
+      <Link to={to} className="px-5 md:px-6 py-4 flex items-center gap-3 hover:bg-slate-50 dark:hover:bg-white/5 transition-colors group">
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap mb-1">
-            <h4 className="font-semibold text-sm text-on-surface">{title}</h4>
-            <span className={`px-2.5 py-0.5 text-label-sm rounded-full ${statusCls}`}>{status}</span>
+            <h4 className="font-semibold text-sm text-on-surface truncate max-w-full group-hover:text-secondary transition-colors">{job.title}</h4>
+            <span className={`px-2.5 py-0.5 text-label-sm rounded-full font-semibold ${st.cls}`}>{st.label}</span>
           </div>
-          <p className="text-xs text-on-surface-variant leading-relaxed">{meta}</p>
+          <p className="text-xs text-on-surface-variant truncate">{meta.join(' • ')}</p>
         </div>
-        <button
-          type="button"
-          onClick={onAction}
-          aria-label={`View details for ${title}`}
-          className="p-1.5 border border-outline-variant rounded-lg hover:border-secondary hover:text-secondary transition-colors flex-shrink-0"
-        >
-          <span className="material-symbols-outlined text-[18px]">more_horiz</span>
-        </button>
-      </div>
-      {extra && extra !== 'bids' && extra !== 'paid' && (
-        <div className="flex items-center gap-1.5 text-xs font-semibold text-on-surface-variant">
-          <span className="material-symbols-outlined text-[14px] text-secondary">payments</span>
-          <span className="text-secondary font-bold">{extra}</span>
-          <span>Total Value</span>
-        </div>
-      )}
-      {extra === 'bids' && (
-        <div className="flex items-center gap-2">
-          <div className="flex -space-x-2">
-            {['A','B','C'].map(l => (
-              <div key={l} className="w-6 h-6 rounded-full border-2 border-white bg-secondary/10 flex items-center justify-center text-[9px] font-bold text-secondary">{l}</div>
-            ))}
-          </div>
-          <span className="text-xs text-on-surface-variant">Bidders</span>
-        </div>
-      )}
-      {extra === 'paid' && (
-        <span className="text-label-sm font-bold text-slate-500 dark:text-slate-400">Paid Out</span>
-      )}
-    </div>
+        <span aria-hidden="true" className="material-symbols-outlined text-[18px] text-on-surface-variant group-hover:text-secondary flex-shrink-0">chevron_right</span>
+      </Link>
+    </li>
   );
 }
 
-// ── ClientProjectInsights ─────────────────────────────────────
-
-function ClientProjectInsights({ projects }: { projects: RecentProject[] }) {
-  const statusItems = [
-    { label: 'Open',      value: projects.filter(p => p.status === 'OPEN').length,      cls: 'bg-secondary' },
-    { label: 'Assigned',  value: projects.filter(p => p.status === 'ASSIGNED').length,  cls: 'bg-emerald-500' },
-    { label: 'Completed', value: projects.filter(p => p.status === 'COMPLETED').length, cls: 'bg-slate-500' },
-  ];
-  const totalBids = projects.reduce((sum, p) => sum + (p.bidsReceived ?? 0), 0);
-  const maxBids = Math.max(1, ...projects.map(p => p.bidsReceived ?? 0));
-  const topProjects = [...projects]
-    .sort((a, b) => (b.bidsReceived ?? 0) - (a.bidsReceived ?? 0))
-    .slice(0, 4);
+function ProjectInsights({ jobs, loading }: { jobs: JobResponse[]; loading: boolean }) {
+  const live = jobs.filter(j => j.status !== 'CANCELLED');
+  const statusItems = (['DRAFT', 'OPEN', 'ASSIGNED', 'COMPLETED'] as const).map(s => ({
+    ...STATUS_STYLE[s], value: live.filter(j => j.status === s).length,
+  }));
+  const withBids = live.filter(j => (j.bidsCount ?? 0) > 0);
+  const maxBids = Math.max(1, ...withBids.map(j => j.bidsCount ?? 0));
+  const top = [...withBids].sort((a, b) => (b.bidsCount ?? 0) - (a.bidsCount ?? 0)).slice(0, 4);
 
   return (
-    <section className="tonal-card rounded-xl overflow-hidden">
-      <div className="px-6 py-4 border-b border-slate-100">
-        <h3 className="text-sm font-semibold text-on-surface">Project Insights</h3>
-        <p className="text-xs text-on-surface-variant mt-0.5">Bid traction and project pipeline</p>
+    <section className="tonal-card rounded-xl overflow-hidden" aria-labelledby="insights-title">
+      <div className="px-5 md:px-6 py-4 border-b border-slate-100 dark:border-white/10">
+        <h2 id="insights-title" className="text-sm font-semibold text-on-surface">Project insights</h2>
+        <p className="text-xs text-on-surface-variant mt-0.5">All your jobs, by status and bid interest</p>
       </div>
-
-      <div className="p-6 space-y-6">
-        <div className="grid grid-cols-3 gap-3">
+      <div className="p-5 md:p-6 space-y-6">
+        <div className="grid grid-cols-4 gap-2">
           {statusItems.map(item => (
-            <div key={item.label} className="rounded-lg bg-slate-50 border border-slate-100 p-3 text-center">
-              <div className={`w-2 h-2 rounded-full mx-auto mb-2 ${item.cls}`} />
-              <p className="text-lg font-bold text-on-surface">{item.value}</p>
-              <p className="text-[11px] font-semibold text-on-surface-variant">{item.label}</p>
+            <div key={item.label} className="rounded-lg bg-slate-50 dark:bg-white/5 border border-slate-100 dark:border-white/10 p-2.5 text-center">
+              <div className={`w-2 h-2 rounded-full mx-auto mb-1.5 ${item.dot}`} />
+              {loading ? <Skeleton className="h-5 w-6 mx-auto" /> : <p className="text-lg font-bold text-on-surface leading-tight">{item.value}</p>}
+              <p className="text-[11px] font-semibold text-on-surface-variant truncate">{item.label}</p>
             </div>
           ))}
         </div>
 
-        <div className="rounded-xl bg-gradient-to-br from-secondary/10 to-sky-50 border border-secondary/10 p-4">
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <p className="text-xs font-bold uppercase tracking-wide text-secondary">Total Bids</p>
-              <p className="text-3xl font-bold text-on-surface mt-1">{totalBids}</p>
-            </div>
-            <span className="material-symbols-outlined text-secondary text-[36px]">query_stats</span>
-          </div>
-        </div>
-
         <div className="space-y-3">
-          <div className="flex items-center justify-between">
-            <p className="text-xs font-bold uppercase tracking-wide text-on-surface-variant">Bids by Project</p>
-            <p className="text-xs font-semibold text-on-surface-variant">Top {topProjects.length}</p>
-          </div>
-          {topProjects.length ? topProjects.map(project => {
-            const bids = project.bidsReceived ?? 0;
-            const width = `${Math.max(8, (bids / maxBids) * 100)}%`;
-            return (
-              <div key={project.title} className="space-y-1.5">
-                <div className="flex items-center justify-between gap-3">
-                  <p className="text-xs font-semibold text-on-surface truncate">{project.title}</p>
-                  <p className="text-xs font-bold text-secondary flex-shrink-0">{bids}</p>
-                </div>
-                <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
-                  <div className="h-full rounded-full bg-secondary transition-all duration-500" style={{ width }} />
-                </div>
+          <p className="text-xs font-bold uppercase tracking-wide text-on-surface-variant">Most bids</p>
+          {loading ? (
+            [0, 1, 2].map(i => <div key={i} className="space-y-1.5"><Skeleton className="h-3 w-2/3" /><Skeleton className="h-2 w-full" /></div>)
+          ) : top.length ? top.map(job => (
+            <Link key={job.id} to={`/client/jobs/${job.id}/bids`} className="block space-y-1.5 group">
+              <div className="flex items-center justify-between gap-3">
+                <p className="text-xs font-semibold text-on-surface truncate group-hover:text-secondary">{job.title}</p>
+                <p className="text-xs font-bold text-secondary flex-shrink-0">{job.bidsCount}</p>
               </div>
-            );
-          }) : (
-            <p className="py-8 text-center text-on-surface-variant text-sm">Project insights will appear once you post jobs.</p>
+              <div className="h-2 rounded-full bg-slate-100 dark:bg-white/10 overflow-hidden">
+                <div className="h-full rounded-full bg-secondary transition-all duration-500" style={{ width: `${Math.max(8, ((job.bidsCount ?? 0) / maxBids) * 100)}%` }} />
+              </div>
+            </Link>
+          )) : (
+            <p className="py-6 text-center text-on-surface-variant text-sm">Bid activity will appear once freelancers bid on your jobs.</p>
           )}
         </div>
       </div>
@@ -191,21 +216,30 @@ function ClientProjectInsights({ projects }: { projects: RecentProject[] }) {
   );
 }
 
-// ── TalentCard ────────────────────────────────────────────────
-
-function TalentCard({ name, specialty, rating, reviews }: { name: string; specialty: string; rating: string; reviews: number }) {
+function TalentCard({ f }: { f: RecommendedFreelancer }) {
+  const to = f.id != null ? `/profile/${f.id}` : '/client/freelancers';
+  const hasRating = f.rating > 0;
   return (
-    <div className="tonal-card p-4 rounded-xl flex gap-4">
-      <div className="w-14 h-14 rounded-lg bg-secondary/10 flex items-center justify-center text-secondary font-bold text-lg flex-shrink-0 select-none">{getInitials(name)}</div>
-      <div className="space-y-1 flex-1 min-w-0">
-        <p className="font-semibold text-sm text-on-surface">{name}</p>
-        <p className="text-sm text-on-surface-variant">{specialty}</p>
-        <div className="flex items-center gap-1 text-secondary">
-          <span className="material-symbols-outlined text-[14px]">star</span>
-          <span className="text-label-sm">{rating} ({reviews} reviews)</span>
-        </div>
+    <Link to={to} className="tonal-card p-4 rounded-xl flex gap-4 items-center hover:border-secondary/40 transition-colors group">
+      {f.profileImageUrl ? (
+        <img src={f.profileImageUrl} alt="" className="w-12 h-12 rounded-lg object-cover flex-shrink-0" />
+      ) : (
+        <div className="w-12 h-12 rounded-lg bg-secondary/10 flex items-center justify-center text-secondary font-bold flex-shrink-0 select-none">{getInitials(f.name)}</div>
+      )}
+      <div className="flex-1 min-w-0">
+        <p className="font-semibold text-sm text-on-surface truncate group-hover:text-secondary">{f.name}</p>
+        <p className="text-xs text-on-surface-variant truncate">{f.title}</p>
+        {hasRating ? (
+          <p className="flex items-center gap-1 text-xs text-amber-600 dark:text-amber-400 mt-0.5">
+            <span aria-hidden="true" className="material-symbols-outlined text-[14px]" style={{ fontVariationSettings: "'FILL' 1" }}>star</span>
+            {f.rating.toFixed(1)}{f.reviewsCount ? <span className="text-on-surface-variant"> ({f.reviewsCount} {f.reviewsCount === 1 ? 'review' : 'reviews'})</span> : null}
+          </p>
+        ) : (
+          <p className="text-xs text-on-surface-variant mt-0.5">New on BidForge</p>
+        )}
       </div>
-    </div>
+      <span aria-hidden="true" className="material-symbols-outlined text-[18px] text-on-surface-variant group-hover:text-secondary">chevron_right</span>
+    </Link>
   );
 }
 
@@ -221,8 +255,12 @@ export default function ClientDashboard() {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [profileOpen, setProfileOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [dashboardData, setDashboardData] = useState<ClientDashboardData | null>(null);
+  const [jobs, setJobs] = useState<JobResponse[]>([]);
+  const [contracts, setContracts] = useState<ContractResponse[]>([]);
+  const [milestones, setMilestones] = useState<MilestoneResponse[]>([]);
+  const [freelancers, setFreelancers] = useState<RecommendedFreelancer[]>([]);
   const [dataLoading, setDataLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
 
   const onboardingKey = user ? `onboarding_done_${user.id}` : null;
   const [showOnboarding, setShowOnboarding] = useState(() =>
@@ -235,13 +273,26 @@ export default function ClientDashboard() {
 
   const profileRef = useRef<HTMLDivElement>(null);
 
-  // Fetch dashboard data from API
-  useEffect(() => {
-    dashboardApi.getClientDashboard()
-      .then(setDashboardData)
-      .catch(console.error)
-      .finally(() => setDataLoading(false));
+  // Load everything from real endpoints; one failing source doesn't blank the page.
+  const loadDashboard = useCallback(() => {
+    setDataLoading(true);
+    setLoadError(false);
+    Promise.allSettled([
+      jobsApi.getMyJobs(),
+      contractsApi.getClientContracts(),
+      milestonesApi.getClientMilestones(),
+      dashboardApi.getClientDashboard(),
+    ]).then(([j, c, m, d]) => {
+      if (j.status === 'fulfilled') setJobs(j.value);
+      if (c.status === 'fulfilled') setContracts(c.value);
+      if (m.status === 'fulfilled') setMilestones(m.value);
+      if (d.status === 'fulfilled') setFreelancers(d.value.recommendedFreelancers ?? []);
+      setLoadError([j, c, m].some(r => r.status === 'rejected'));
+      setDataLoading(false);
+    });
   }, []);
+
+  useEffect(() => { loadDashboard(); }, [loadDashboard]);
 
   // Close profile dropdown on outside click
   useEffect(() => {
@@ -255,32 +306,63 @@ export default function ClientDashboard() {
   const handleLogout = async () => { await logout(); navigate('/login', { replace: true }); };
   const initials = user ? getInitials(user.name) : '?';
 
-  // Build stats from API data
-  const stats = dashboardData ? [
-    {
-      icon: 'work_history', label: 'Active Jobs',
-      value: String(dashboardData.overview.activeJobs),
-      trend: `+${dashboardData.overview.activeJobsChangePercent}%`,
-      trendColor: 'text-secondary',
-    },
-    {
-      icon: 'group', label: 'Total Bids Received',
-      value: String(dashboardData.overview.totalBids),
-      trend: dashboardData.overview.bidsChange,
-      trendColor: 'text-on-surface-variant',
-    },
-    {
-      icon: 'handshake', label: 'Ongoing Contracts',
-      value: String(dashboardData.overview.ongoingContracts),
-      trend: `${dashboardData.overview.contractsChangePercent > 0 ? '+' : ''}${dashboardData.overview.contractsChangePercent}% vs last mo`,
-      trendColor: dashboardData.overview.contractsChangePercent < 0 ? 'text-error' : 'text-secondary',
-    },
-    {
-      icon: 'payments', label: 'Total Spent',
-      value: `$${dashboardData.overview.totalSpent.toLocaleString()}`,
-      trend: '', trendColor: '',
-    },
-  ] : [];
+  // ── Derived numbers (all from real records) ──
+  const contractByJob = useMemo(() => new Map(contracts.map(c => [c.jobId, c])), [contracts]);
+  const contractById = useMemo(() => new Map(contracts.map(c => [c.id, c])), [contracts]);
+
+  const openJobs = jobs.filter(j => j.status === 'OPEN');
+  const drafts = jobs.filter(j => j.status === 'DRAFT');
+  const totalBids = jobs.reduce((n, j) => n + (j.bidsCount ?? 0), 0);
+  const ongoing = contracts.filter(c => c.status === 'ACTIVE' || c.status === 'SUBMITTED' || c.status === 'REVISION_REQUESTED');
+  const submittedContracts = contracts.filter(c => c.status === 'SUBMITTED');
+  const toApprove = milestones.filter(m => m.status === 'SUBMITTED');
+  const toFund = milestones.filter(m => !m.funded && (m.status === 'PENDING' || m.status === 'IN_PROGRESS'));
+  const released = milestones.filter(m => m.status === 'APPROVED').reduce((n, m) => n + (m.amount ?? 0), 0);
+  const inEscrow = milestones.filter(m => m.funded && m.status !== 'APPROVED').reduce((n, m) => n + (m.amount ?? 0), 0);
+
+  const stats = [
+    { icon: 'work', label: 'Open jobs', value: String(openJobs.length),
+      sub: drafts.length ? `${drafts.length} ${drafts.length === 1 ? 'draft' : 'drafts'} not published` : undefined },
+    { icon: 'gavel', label: 'Bids received', value: String(totalBids),
+      sub: jobs.length ? `across ${jobs.length} ${jobs.length === 1 ? 'job' : 'jobs'}` : undefined },
+    { icon: 'handshake', label: 'Ongoing contracts', value: String(ongoing.length),
+      sub: submittedContracts.length ? `${submittedContracts.length} awaiting your review` : undefined },
+    { icon: 'payments', label: 'Paid to freelancers', value: money(released),
+      sub: inEscrow ? `${money(inEscrow)} held in escrow` : undefined },
+  ];
+
+  const attention: AttentionItem[] = [
+    ...submittedContracts.map(c => ({
+      key: `c-${c.id}`, icon: 'rate_review', tone: 'bg-blue-500/10 text-secondary',
+      title: `Review submitted work: ${c.jobTitle}`, detail: `${c.freelancerName} submitted ${timeAgo(c.submittedAt)}`,
+      to: `/contracts/${c.id}`, cta: 'Review',
+    })),
+    ...toApprove.map(m => ({
+      key: `ma-${m.id}`, icon: 'fact_check', tone: 'bg-emerald-500/10 text-emerald-600',
+      title: `Approve milestone: ${m.title}`, detail: `${m.jobTitle ?? contractById.get(m.contractId)?.jobTitle ?? 'Contract'} • ${money(m.amount)}`,
+      to: `/contracts/${m.contractId}`, cta: 'Approve',
+    })),
+    ...toFund.map(m => ({
+      key: `mf-${m.id}`, icon: 'account_balance_wallet', tone: 'bg-amber-500/10 text-amber-600',
+      title: `Fund milestone: ${m.title}`, detail: `${m.jobTitle ?? contractById.get(m.contractId)?.jobTitle ?? 'Contract'} • ${money(m.amount)}`,
+      to: `/contracts/${m.contractId}`, cta: 'Fund',
+    })),
+    ...openJobs.filter(j => (j.bidsCount ?? 0) > 0).map(j => ({
+      key: `b-${j.id}`, icon: 'gavel', tone: 'bg-violet-500/10 text-violet-600',
+      title: `${j.bidsCount} ${j.bidsCount === 1 ? 'bid' : 'bids'} on ${j.title}`, detail: `Posted ${timeAgo(j.createdAt)} • ${formatBudget(j)}`,
+      to: `/client/jobs/${j.id}/bids`, cta: 'Review bids',
+    })),
+    ...drafts.map(j => ({
+      key: `d-${j.id}`, icon: 'edit_note', tone: 'bg-slate-500/10 text-slate-600 dark:text-slate-300',
+      title: `Finish your draft: ${j.title}`, detail: 'Publish it to start receiving bids',
+      to: '/client/jobs', cta: 'Open',
+    })),
+  ];
+
+  const recentJobs = [...jobs]
+    .filter(j => j.status !== 'CANCELLED')
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+    .slice(0, 5);
 
   const navLeft = (
     <button onClick={() => setDrawerOpen(true)} className="p-1.5 text-slate-900 dark:text-white/60 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/10 rounded-lg transition-colors" aria-label="Open menu">
@@ -335,13 +417,7 @@ export default function ClientDashboard() {
           </nav>
 
           <div className="mt-auto p-3 space-y-2 border-t border-slate-200 dark:border-white/10 flex-shrink-0">
-            {sidebarOpen && (
-              <div className="bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 text-slate-900 dark:text-white rounded-xl p-4">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-900 dark:text-white/60 mb-1">PRO PLAN</p>
-                <p className="text-xs font-semibold leading-relaxed mb-3 text-slate-900 dark:text-white/60">Unlimited active contracts and priority support.</p>
-                <button className="w-full py-2 bg-secondary text-white rounded-lg text-xs font-bold hover:brightness-110 transition-all">Upgrade Now</button>
-              </div>
-            )}
+            {sidebarOpen && <ProPlanCard />}
             <button onClick={handleLogout} title={!sidebarOpen ? 'Sign Out' : undefined}
               className={['w-full flex items-center gap-3 rounded-lg py-2.5 text-slate-900 dark:text-white/60 hover:bg-red-500/20 hover:text-red-400 transition-colors', sidebarOpen ? 'px-3' : 'justify-center px-2'].join(' ')}>
               <span className="material-symbols-outlined text-[20px] flex-shrink-0">logout</span>
@@ -366,64 +442,75 @@ export default function ClientDashboard() {
               </button>
             </section>
 
-            {/* Stats */}
-            {dataLoading ? (
-              <PageLoader message="Loading dashboard…" />
-            ) : (
-              <section className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-6">
-                {stats.map(s => <StatCard key={s.label} {...s} />)}
-              </section>
+            {loadError && (
+              <div role="alert" className="flex flex-col sm:flex-row sm:items-center gap-3 rounded-xl border border-red-200 dark:border-red-500/30 bg-red-50 dark:bg-red-500/10 px-4 py-3">
+                <span aria-hidden="true" className="material-symbols-outlined text-red-600 dark:text-red-400">error</span>
+                <p className="flex-1 text-sm text-red-700 dark:text-red-300">Some of your dashboard data couldn't be loaded. The numbers below may be incomplete.</p>
+                <button onClick={loadDashboard} className="self-start sm:self-auto px-3 py-1.5 rounded-lg text-sm font-semibold text-red-700 dark:text-red-200 border border-red-300 dark:border-red-500/40 hover:bg-red-100 dark:hover:bg-red-500/20 transition-colors">
+                  Try again
+                </button>
+              </div>
             )}
 
-            {/* Recent projects + insights */}
-            <section className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
-              <div className="tonal-card rounded-xl overflow-hidden">
-                <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
-                  <h3 className="text-sm font-semibold text-on-surface">Recent Project Activity</h3>
-                  <button onClick={() => navigate('/client/jobs')} className="text-secondary font-semibold text-sm hover:underline">View All →</button>
-                </div>
-                <div className="divide-y divide-slate-100">
-                  {dashboardData?.recentProjects.length ? (
-                    dashboardData.recentProjects.map(p => (
-                      <ProjectRow
-                        key={p.title}
-                        {...mapProject(p)}
-                        onAction={() => navigate('/client/jobs')}
-                      />
-                    ))
-                  ) : (
-                    <p className="px-6 py-8 text-center text-on-surface-variant text-sm">No projects yet. Post your first job to get started.</p>
-                  )}
-                </div>
-              </div>
-
-              <ClientProjectInsights projects={dashboardData?.recentProjects ?? []} />
+            {/* Stats */}
+            <section className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-5" aria-label="Overview">
+              {stats.map(s => <StatCard key={s.label} {...s} loading={dataLoading} />)}
             </section>
 
-            {/* Talent + News */}
-            <section className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-              <div className="lg:col-span-2 space-y-4">
-                <h3 className="text-sm font-semibold text-on-surface">Recommended for You</h3>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {dashboardData?.recommendedFreelancers.map(f => (
-                    <TalentCard key={f.name} name={f.name} specialty={f.title} rating={String(f.rating)} reviews={f.reviewsCount} />
-                  ))}
-                </div>
+            {/* Needs attention + insights */}
+            <section className="grid grid-cols-1 xl:grid-cols-5 gap-6 items-start">
+              <div className="xl:col-span-3">
+                <AttentionList items={attention.slice(0, 8)} loading={dataLoading} />
               </div>
-              <div className="space-y-4">
-                <h3 className="text-sm font-semibold text-on-surface">Network News</h3>
-                {dashboardData?.news.map(n => (
-                  <div key={n.title} className="tonal-card p-6 rounded-xl border-l-4 border-l-secondary bg-gradient-to-br from-white to-slate-50">
-                    <p className="text-label-sm font-bold text-secondary mb-2 uppercase tracking-wide">System Update</p>
-                    <p className="font-semibold text-on-surface mb-2">{n.title}</p>
-                    <p className="text-sm text-on-surface-variant mb-4 leading-relaxed">{n.description}</p>
-                    <a href="#" className="text-secondary font-semibold text-sm flex items-center gap-1 hover:gap-2 transition-all">
-                      Learn More <span className="material-symbols-outlined text-[18px]">arrow_forward</span>
-                    </a>
+              <div className="xl:col-span-2">
+                <ProjectInsights jobs={jobs} loading={dataLoading} />
+              </div>
+            </section>
+
+            {/* Recent projects */}
+            <section className="tonal-card rounded-xl overflow-hidden" aria-labelledby="recent-title">
+              <div className="px-5 md:px-6 py-4 border-b border-slate-100 dark:border-white/10 flex items-center justify-between">
+                <h2 id="recent-title" className="text-sm font-semibold text-on-surface">Recent projects</h2>
+                <Link to="/client/jobs" className="text-secondary font-semibold text-sm hover:underline">View all →</Link>
+              </div>
+              {dataLoading ? (
+                <div className="p-5 space-y-5">
+                  {[0, 1, 2].map(i => <div key={i} className="space-y-2"><Skeleton className="h-4 w-1/2" /><Skeleton className="h-3 w-1/3" /></div>)}
+                </div>
+              ) : recentJobs.length ? (
+                <ul className="divide-y divide-slate-100 dark:divide-white/10">
+                  {recentJobs.map(job => <ProjectRow key={job.id} job={job} contract={contractByJob.get(job.id)} />)}
+                </ul>
+              ) : (
+                <div className="px-6 py-10 text-center">
+                  <p className="text-sm font-semibold text-on-surface">No projects yet</p>
+                  <p className="text-xs text-on-surface-variant mt-1 mb-4">Post your first job to start receiving bids.</p>
+                  <button onClick={() => navigate('/client/post-job')} className="inline-flex items-center gap-1.5 px-4 h-9 bg-secondary text-white text-sm font-semibold rounded-lg hover:brightness-110 transition-all">
+                    <span aria-hidden="true" className="material-symbols-outlined text-[18px]">add</span>Post a job
+                  </button>
+                </div>
+              )}
+            </section>
+
+            {/* Top-rated freelancers */}
+            {(dataLoading || freelancers.length > 0) && (
+              <section aria-labelledby="talent-title" className="space-y-4">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h2 id="talent-title" className="text-sm font-semibold text-on-surface">Top-rated freelancers</h2>
+                    <p className="text-xs text-on-surface-variant mt-0.5">Highest-rated freelancers on BidForge</p>
                   </div>
-                ))}
-              </div>
-            </section>
+                  <Link to="/client/freelancers" className="text-secondary font-semibold text-sm hover:underline">Find freelancers →</Link>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+                  {dataLoading
+                    ? [0, 1, 2, 3].map(i => (
+                        <div key={i} className="tonal-card p-4 rounded-xl flex gap-4 items-center"><Skeleton className="w-12 h-12 rounded-lg" /><div className="flex-1 space-y-2"><Skeleton className="h-3.5 w-2/3" /><Skeleton className="h-3 w-1/2" /></div></div>
+                      ))
+                    : freelancers.map(f => <TalentCard key={f.id ?? f.name} f={f} />)}
+                </div>
+              </section>
+            )}
           </div>
 
           <Footer />

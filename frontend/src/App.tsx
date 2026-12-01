@@ -22,6 +22,8 @@ class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { err
 }
 import { ProtectedRoute, ClientRoute, FreelancerRoute, AdminRoute } from '@/components/ProtectedRoute';
 import Landing from '@/pages/Landing';
+import Privacy from '@/pages/Privacy';
+import Terms from '@/pages/Terms';
 import Register from '@/pages/Register';
 import Login from '@/pages/Login';
 import ForgotPassword from '@/pages/ForgotPassword';
@@ -65,6 +67,8 @@ export default function App() {
       <BrowserRouter>
         <Routes>
           <Route path="/" element={<Landing />} />
+          <Route path="/privacy" element={<Privacy />} />
+          <Route path="/terms" element={<Terms />} />
           <Route path="/register" element={<Register />} />
           <Route path="/login" element={<Login />} />
           <Route path="/forgot-password" element={<ForgotPassword />} />

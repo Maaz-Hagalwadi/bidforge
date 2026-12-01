@@ -47,6 +47,8 @@ public class Contract {
     private String revisionNote;
     private LocalDateTime revisionRequestedAt;
 
+    private String freelancerStripeAccountId;
+
     @CreationTimestamp
     private LocalDateTime createdAt;
 

@@ -4,6 +4,7 @@ import com.bidforge.job.auth.UserInfo;
 import com.bidforge.job.job.dto.request.CreateJobRequest;
 import com.bidforge.job.job.dto.request.UpdateJobRequest;
 import com.bidforge.job.job.dto.response.JobResponse;
+import com.bidforge.job.job.dto.response.PublicJobStatsResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -60,6 +61,12 @@ public class JobController {
                 experienceLevel, urgencyLevel,
                 pageable
         );
+    }
+
+    /** Public, aggregate marketplace numbers for the landing page. */
+    @GetMapping("/public-stats")
+    public PublicJobStatsResponse getPublicStats() {
+        return jobService.getPublicStats();
     }
 
     @GetMapping("/{id}")

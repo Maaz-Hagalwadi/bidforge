@@ -120,3 +120,10 @@ export interface JobResponse {
   bidsCount?: number;
   assignedFreelancerName?: string;
 }
+
+export interface PublicJobStats {
+  openJobs: number;
+  postedThisWeek: number;
+  categoriesHiring: number;
+  completedJobs: number;
+}

@@ -7,6 +7,7 @@ import org.springframework.core.io.Resource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -38,9 +39,15 @@ public class FileController {
     public ResponseEntity<Resource> serveFile(
             @PathVariable String subfolder,
             @PathVariable String filename) throws IOException {
-        Resource resource = storageService.loadAsResource(subfolder, filename);
+        // Sanitize path components to prevent directory traversal
+        String cleanSubfolder = StringUtils.cleanPath(subfolder).replace("..", "").replace("/", "");
+        String cleanFilename = StringUtils.cleanPath(filename).replace("..", "").replace("/", "");
+        if (cleanSubfolder.isBlank() || cleanFilename.isBlank()) {
+            return ResponseEntity.badRequest().build();
+        }
+        Resource resource = storageService.loadAsResource(cleanSubfolder, cleanFilename);
         return ResponseEntity.ok()
-                .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + filename + "\"")
+                .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + cleanFilename + "\"")
                 .body(resource);
     }
 }

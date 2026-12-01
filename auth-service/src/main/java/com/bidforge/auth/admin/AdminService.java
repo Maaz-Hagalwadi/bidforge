@@ -14,7 +14,11 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 
+import java.time.LocalDateTime;
+import java.time.temporal.WeekFields;
+import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -24,10 +28,20 @@ public class AdminService {
     private final LoginActivityRepository loginActivityRepository;
 
     public Page<UserResponse> searchUsers(String q, int page, int size) {
+        return searchUsers(q, null, null, page, size);
+    }
+
+    public Page<UserResponse> searchUsers(String q, String role, String status, int page, int size) {
         Pageable pageable = PageRequest.of(page, size, Sort.by("createdAt").descending());
         String query = q == null ? "" : q;
-        return userRepository
-                .findByNameContainingIgnoreCaseOrEmailContainingIgnoreCase(query, query, pageable)
+        Role roleEnum = null;
+        if (role != null && !role.isBlank()) {
+            try { roleEnum = Role.valueOf(role.toUpperCase()); } catch (IllegalArgumentException ignored) {}
+        }
+        Boolean banned = null;
+        if ("banned".equalsIgnoreCase(status)) banned = true;
+        else if ("active".equalsIgnoreCase(status)) banned = false;
+        return userRepository.findWithFilters(query, roleEnum, banned, pageable)
                 .map(this::mapToResponse);
     }
 
@@ -52,7 +66,14 @@ public class AdminService {
     }
 
     public Page<LoginActivity> getLoginActivity(int page, int size) {
+        return getLoginActivity(page, size, null);
+    }
+
+    public Page<LoginActivity> getLoginActivity(int page, int size, Long userId) {
         Pageable pageable = PageRequest.of(page, size, Sort.by("createdAt").descending());
+        if (userId != null) {
+            return loginActivityRepository.findByUserId(userId, pageable);
+        }
         return loginActivityRepository.findAll(pageable);
     }
 
@@ -69,6 +90,24 @@ public class AdminService {
                 "totalFreelancers", totalFreelancers,
                 "bannedUsers", bannedUsers
         );
+    }
+
+    public List<Map<String, Object>> getUserAnalytics(int weeks) {
+        LocalDateTime since = LocalDateTime.now().minusWeeks(weeks);
+        return userRepository.findAll().stream()
+                .filter(u -> u.getCreatedAt() != null && u.getCreatedAt().isAfter(since))
+                .collect(Collectors.groupingBy(
+                        u -> {
+                            WeekFields wf = WeekFields.ISO;
+                            return u.getCreatedAt().getYear() + "-W" +
+                                    String.format("%02d", u.getCreatedAt().get(wf.weekOfWeekBasedYear()));
+                        },
+                        Collectors.counting()
+                ))
+                .entrySet().stream()
+                .sorted(Map.Entry.comparingByKey())
+                .map(e -> Map.<String, Object>of("label", e.getKey(), "value", e.getValue()))
+                .toList();
     }
 
     private UserResponse mapToResponse(User user) {

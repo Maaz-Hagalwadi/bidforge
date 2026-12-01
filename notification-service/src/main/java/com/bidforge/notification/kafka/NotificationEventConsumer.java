@@ -20,13 +20,27 @@ public class NotificationEventConsumer {
     @KafkaListener(topics = "notification-events", groupId = "notification-service")
     public void consume(NotificationEvent event) {
         log.info("Received notification event: type={} userId={}", event.type(), event.userId());
-        notificationService.createNotification(new CreateNotificationRequest(
-                event.userId(),
-                event.userEmail(),
-                event.title(),
-                event.message(),
-                NotificationType.valueOf(event.type()),
-                event.referenceId().isBlank() ? null : UUID.fromString(event.referenceId())
-        ));
+        try {
+            notificationService.createNotification(new CreateNotificationRequest(
+                    event.userId(),
+                    event.userEmail(),
+                    event.title(),
+                    event.message(),
+                    NotificationType.valueOf(event.type()),
+                    event.referenceId() != null && !event.referenceId().isBlank()
+                            ? UUID.fromString(event.referenceId()) : null
+            ));
+        } catch (Exception e) {
+            log.error("Failed to process notification event type={} userId={}: {}",
+                    event.type(), event.userId(), e.getMessage(), e);
+            // Message is not re-queued — Spring Kafka will handle retries based on config
+            // Failed events are logged here for monitoring/alerting
+        }
+    }
+
+    @KafkaListener(topics = "notification-events.DLT", groupId = "notification-service-dlt")
+    public void consumeDeadLetter(NotificationEvent event) {
+        log.error("Dead-letter notification event received — manual intervention required: type={} userId={}",
+                event.type(), event.userId());
     }
 }

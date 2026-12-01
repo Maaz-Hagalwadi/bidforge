@@ -3,6 +3,7 @@ package com.bidforge.app.job;
 import com.bidforge.app.job.dto.request.CreateJobRequest;
 import com.bidforge.app.job.dto.request.UpdateJobRequest;
 import com.bidforge.app.job.dto.response.JobResponse;
+import com.bidforge.app.job.dto.response.PublicJobStatsResponse;
 import com.bidforge.app.user.User;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -64,6 +65,12 @@ public class JobController {
     }
 
     /** Single job — public endpoint; access rules applied in service. */
+    /** Public, aggregate marketplace numbers for the landing page. */
+    @GetMapping("/public-stats")
+    public PublicJobStatsResponse getPublicStats() {
+        return jobService.getPublicStats();
+    }
+
     @GetMapping("/{id}")
     public JobResponse getJobById(@PathVariable UUID id, Authentication authentication) {
         return jobService.getJobById(id, resolveOptionalUser(authentication));

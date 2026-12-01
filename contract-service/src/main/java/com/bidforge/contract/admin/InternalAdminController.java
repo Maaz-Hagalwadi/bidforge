@@ -11,6 +11,7 @@ import com.bidforge.contract.dispute.DisputeStatus;
 import com.bidforge.contract.dispute.dto.DisputeResponse;
 import com.bidforge.contract.payment.Payment;
 import com.bidforge.contract.payment.PaymentRepository;
+import com.bidforge.contract.payment.PaymentStatus;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -20,6 +21,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/internal/admin")
@@ -43,14 +45,35 @@ public class InternalAdminController {
     @GetMapping("/disputes")
     public Page<DisputeResponse> getAllDisputes(
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size) {
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(required = false) String status) {
+        if (status != null && !status.isBlank()) {
+            try {
+                DisputeStatus disputeStatus = DisputeStatus.valueOf(status.toUpperCase());
+                return disputeRepository.findByStatus(disputeStatus, PageRequest.of(page, size))
+                        .map(disputeService::mapToResponse);
+            } catch (IllegalArgumentException ignored) {}
+        }
         return disputeRepository.findAll(PageRequest.of(page, size))
                 .map(disputeService::mapToResponse);
     }
 
     @GetMapping("/payments")
-    public List<Map<String, Object>> getAllPayments() {
-        return paymentRepository.findAll().stream().map(p -> Map.<String, Object>of(
+    public List<Map<String, Object>> getAllPayments(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(required = false) String status) {
+        List<Payment> all = paymentRepository.findAll();
+        if (status != null && !status.isBlank()) {
+            try {
+                PaymentStatus paymentStatus = PaymentStatus.valueOf(status.toUpperCase());
+                all = all.stream().filter(p -> p.getStatus() == paymentStatus).toList();
+            } catch (IllegalArgumentException ignored) {}
+        }
+        int start = page * size;
+        int end = Math.min(start + size, all.size());
+        List<Payment> paged = start < all.size() ? all.subList(start, end) : List.of();
+        return paged.stream().map(p -> Map.<String, Object>of(
                 "id", p.getId(),
                 "milestoneId", p.getMilestone().getId(),
                 "amount", p.getAmount(),
@@ -58,6 +81,49 @@ public class InternalAdminController {
                 "stripePaymentIntentId", p.getStripePaymentIntentId() != null ? p.getStripePaymentIntentId() : "",
                 "createdAt", p.getCreatedAt()
         )).toList();
+    }
+
+    @GetMapping("/payments/summary")
+    public Map<String, Object> getPaymentSummary() {
+        List<Payment> all = paymentRepository.findAll();
+        double totalReleased = all.stream()
+                .filter(p -> p.getStatus() == PaymentStatus.RELEASED)
+                .mapToDouble(Payment::getAmount).sum();
+        double totalEscrowed = all.stream()
+                .filter(p -> p.getStatus() == PaymentStatus.ESCROWED)
+                .mapToDouble(Payment::getAmount).sum();
+        return Map.of("totalRevenue", totalReleased, "escrowed", totalEscrowed);
+    }
+
+    @GetMapping("/analytics/revenue")
+    public List<Map<String, Object>> getRevenueAnalytics(@RequestParam(defaultValue = "12") int months) {
+        LocalDateTime since = LocalDateTime.now().minusMonths(months);
+        return paymentRepository.findAll().stream()
+                .filter(p -> p.getStatus() == PaymentStatus.RELEASED
+                        && p.getCreatedAt() != null && p.getCreatedAt().isAfter(since))
+                .collect(Collectors.groupingBy(
+                        p -> p.getCreatedAt().getYear() + "-" + String.format("%02d", p.getCreatedAt().getMonthValue()),
+                        Collectors.summingDouble(Payment::getAmount)
+                ))
+                .entrySet().stream()
+                .sorted(Map.Entry.comparingByKey())
+                .map(e -> Map.<String, Object>of("label", e.getKey(), "value", e.getValue()))
+                .toList();
+    }
+
+    @GetMapping("/analytics/disputes")
+    public List<Map<String, Object>> getDisputesAnalytics(@RequestParam(defaultValue = "12") int months) {
+        LocalDateTime since = LocalDateTime.now().minusMonths(months);
+        return disputeRepository.findAll().stream()
+                .filter(d -> d.getCreatedAt() != null && d.getCreatedAt().isAfter(since))
+                .collect(Collectors.groupingBy(
+                        d -> d.getCreatedAt().getYear() + "-" + String.format("%02d", d.getCreatedAt().getMonthValue()),
+                        Collectors.counting()
+                ))
+                .entrySet().stream()
+                .sorted(Map.Entry.comparingByKey())
+                .map(e -> Map.<String, Object>of("label", e.getKey(), "value", e.getValue()))
+                .toList();
     }
 
     @GetMapping("/stats")

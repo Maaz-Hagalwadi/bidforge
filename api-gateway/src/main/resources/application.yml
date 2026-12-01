@@ -65,6 +65,16 @@ spring:
           predicates:
             - Path=/admin/**
 
+        - id: client-dashboard
+          uri: ${ADMIN_SERVICE_URL:http://localhost:8087}
+          predicates:
+            - Path=/client/dashboard
+
+        - id: freelancer-dashboard
+          uri: ${ADMIN_SERVICE_URL:http://localhost:8087}
+          predicates:
+            - Path=/freelancer/dashboard
+
         - id: contract-service-chat
           uri: ${CONTRACT_SERVICE_URL:http://localhost:8084}
           predicates:

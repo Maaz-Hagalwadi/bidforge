@@ -14,6 +14,7 @@ import { userApi } from '@/api/user';
 import { reviewsApi } from '@/api/reviews';
 import type { UserProfile, PortfolioItem } from '@/types/user';
 import type { ReviewResponse } from '@/types/review';
+import { ProPlanCard } from '@/components/ui/ProPlanCard';
 
 function PortfolioImageUpload({ value, onChange }: { value: string; onChange: (url: string) => void }) {
   const [uploading, setUploading] = useState(false);
@@ -469,7 +470,8 @@ export default function Profile() {
           </button>
         ))}
       </nav>
-      <div className="mt-auto p-3 border-t border-slate-200 dark:border-white/10 flex-shrink-0">
+      <div className="mt-auto p-3 space-y-2 border-t border-slate-200 dark:border-white/10 flex-shrink-0">
+        {!isAdmin && sidebarOpen && <ProPlanCard />}
         <button onClick={handleLogout} title={!sidebarOpen ? 'Sign Out' : undefined}
           className={['w-full flex items-center gap-3 rounded-lg py-2.5 text-slate-900 dark:text-white/60 hover:bg-red-500/20 hover:text-red-400 transition-colors', sidebarOpen ? 'px-3' : 'justify-center px-2'].join(' ')}>
           <span className="material-symbols-outlined text-[20px] flex-shrink-0">logout</span>

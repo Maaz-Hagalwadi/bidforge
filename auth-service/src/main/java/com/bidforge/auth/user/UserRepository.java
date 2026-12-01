@@ -20,6 +20,15 @@ public interface UserRepository extends JpaRepository<User, Long> {
     Page<User> findByNameContainingIgnoreCaseOrEmailContainingIgnoreCase(
             String name, String email, Pageable pageable);
 
+    @Query("SELECT u FROM User u WHERE " +
+           "(:q = '' OR LOWER(u.name) LIKE LOWER(CONCAT('%', :q, '%')) OR LOWER(u.email) LIKE LOWER(CONCAT('%', :q, '%'))) " +
+           "AND (:role IS NULL OR u.role = :role) " +
+           "AND (:banned IS NULL OR u.banned = :banned)")
+    Page<User> findWithFilters(@Param("q") String q,
+                               @Param("role") Role role,
+                               @Param("banned") Boolean banned,
+                               Pageable pageable);
+
     @Query("SELECT u FROM User u WHERE u.role = :role AND " +
            "(:q = '' OR LOWER(u.name) LIKE LOWER(CONCAT('%', :q, '%')) OR " +
            "LOWER(u.email) LIKE LOWER(CONCAT('%', :q, '%')))")

@@ -11,6 +11,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @RestController
@@ -54,11 +55,38 @@ public class MilestoneController {
         return milestoneService.getSummaryForFreelancer(getCurrentUser());
     }
 
+    @GetMapping("/client")
+    @PreAuthorize("hasRole('CLIENT')")
+    public List<MilestoneResponse> clientMilestones() {
+        return milestoneService.getClientMilestones(getCurrentUser());
+    }
+
+    @PostMapping("/{id}/create-payment-intent")
+    @PreAuthorize("hasRole('CLIENT')")
+    public Map<String, Object> createPaymentIntent(@PathVariable UUID id) {
+        return milestoneService.createPaymentIntent(id, getCurrentUser());
+    }
+
     @PatchMapping("/{id}/fund")
     @PreAuthorize("hasRole('CLIENT')")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void fund(@PathVariable UUID id) {
-        milestoneService.fundMilestone(id, getCurrentUser());
+    public void fund(@PathVariable UUID id, @RequestBody(required = false) Map<String, String> body) {
+        String paymentIntentId = body != null ? body.get("paymentIntentId") : null;
+        milestoneService.fundMilestone(id, getCurrentUser(), paymentIntentId);
+    }
+
+    @PatchMapping("/{id}/reject")
+    @PreAuthorize("hasRole('CLIENT')")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void reject(@PathVariable UUID id) {
+        milestoneService.rejectMilestone(id, getCurrentUser());
+    }
+
+    @PatchMapping("/{id}/refund")
+    @PreAuthorize("hasRole('CLIENT')")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void refund(@PathVariable UUID id) {
+        milestoneService.refundMilestone(id, getCurrentUser());
     }
 
     @PatchMapping("/{id}/submit")

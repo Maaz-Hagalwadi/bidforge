@@ -2,6 +2,8 @@ import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTheme } from '@/context/ThemeContext';
 import type { SidebarLink } from '@/constants/sidebar';
+import { useAuth } from '@/context/AuthContext';
+import { ProPlanCard } from '@/components/ui/ProPlanCard';
 
 interface Props {
   open: boolean;
@@ -13,6 +15,7 @@ interface Props {
 export function MobileNavDrawer({ open, onClose, links, onLogout }: Props) {
   const navigate = useNavigate();
   const { theme } = useTheme();
+  const { user } = useAuth();
 
   useEffect(() => {
     if (open) document.body.style.overflow = 'hidden';
@@ -62,8 +65,9 @@ export function MobileNavDrawer({ open, onClose, links, onLogout }: Props) {
           ))}
         </nav>
 
-        {/* Sign out */}
-        <div className="p-3 border-t border-slate-200 dark:border-white/10">
+        {/* Pro plan + sign out */}
+        <div className="p-3 space-y-2 border-t border-slate-200 dark:border-white/10">
+          {user?.role !== 'ADMIN' && <ProPlanCard />}
           <button
             onClick={() => { onLogout(); onClose(); }}
             className="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-slate-500 dark:text-slate-500 dark:text-white/60 hover:bg-red-500/10 dark:hover:bg-red-500/20 hover:text-red-500 dark:hover:text-red-400 transition-colors font-medium text-sm"

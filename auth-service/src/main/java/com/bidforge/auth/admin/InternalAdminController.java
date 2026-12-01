@@ -7,6 +7,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
 import java.util.Map;
 
 @RestController
@@ -19,9 +20,11 @@ public class InternalAdminController {
     @GetMapping("/users")
     public Page<UserResponse> searchUsers(
             @RequestParam(required = false) String q,
+            @RequestParam(required = false) String role,
+            @RequestParam(required = false) String status,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
-        return adminService.searchUsers(q, page, size);
+        return adminService.searchUsers(q, role, status, page, size);
     }
 
     @PatchMapping("/users/{id}/ban")
@@ -50,7 +53,14 @@ public class InternalAdminController {
     @GetMapping("/login-activity")
     public Page<LoginActivity> getLoginActivity(
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size) {
-        return adminService.getLoginActivity(page, size);
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(required = false) Long userId) {
+        return adminService.getLoginActivity(page, size, userId);
+    }
+
+    @GetMapping("/analytics/users")
+    public List<Map<String, Object>> getUserAnalytics(
+            @RequestParam(defaultValue = "12") int weeks) {
+        return adminService.getUserAnalytics(weeks);
     }
 }

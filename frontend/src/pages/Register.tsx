@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import axios from 'axios';
 import { useGoogleLogin } from '@react-oauth/google';
 
@@ -9,6 +9,7 @@ import { registerSchema, type RegisterFormValues } from '@/lib/schemas';
 import { useAuth } from '@/context/AuthContext';
 import { useTheme } from '@/context/ThemeContext';
 import { FormField } from '@/components/ui/FormField';
+import { PasswordInput } from '@/components/ui/PasswordInput';
 import { RoleSelector } from '@/components/ui/RoleSelector';
 import { BidForgeLoader } from '@/components/ui/BidForgeLoader';
 import { Navbar } from '@/components/Navbar';
@@ -28,6 +29,8 @@ const GoogleIcon = () => (
 
 export default function Register() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const initialRole = searchParams.get('role') === 'FREELANCER' ? 'FREELANCER' : 'CLIENT';
   const { register: registerUser, loginWithGoogle } = useAuth();
   const { setTheme } = useTheme();
   useEffect(() => { setTheme('dark'); }, []);
@@ -44,10 +47,13 @@ export default function Register() {
     formState: { errors, isSubmitting },
   } = useForm<RegisterFormValues>({
     resolver: zodResolver(registerSchema),
-    defaultValues: { role: 'CLIENT' },
+    defaultValues: { role: initialRole },
   });
 
   const selectedRole = watch('role');
+
+  // Phone: digits only, max 10 — strip anything else as the user types or pastes.
+  const phoneField = register('phoneNumber');
 
   const googleOAuth = useGoogleLogin({
     onSuccess: (tokenResponse) => handleGoogleSuccess(tokenResponse.access_token),
@@ -248,21 +254,41 @@ export default function Register() {
 
             <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
               <FormField label="Full Name" id="name" icon="person" error={errors.name?.message}>
-                <input id="name" type="text" autoComplete="name" placeholder="John Doe" className="auth-input" {...register('name')} />
+                <input id="name" type="text" autoComplete="name" placeholder="Enter your full name" className="auth-input" {...register('name')} />
               </FormField>
 
               <FormField label="Email Address" id="email" icon="mail" error={errors.email?.message}>
-                <input id="email" type="email" autoComplete="email" placeholder="you@example.com" className="auth-input" {...register('email')} />
+                <input id="email" type="email" autoComplete="email" placeholder="Enter your email address" className="auth-input" {...register('email')} />
               </FormField>
 
-              <div className="grid grid-cols-2 gap-3">
+              <FormField label="Phone Number" id="phoneNumber" icon="phone" error={errors.phoneNumber?.message}>
+                <input
+                  id="phoneNumber"
+                  type="tel"
+                  inputMode="numeric"
+                  autoComplete="tel-national"
+                  maxLength={10}
+                  placeholder="Enter your 10-digit phone number"
+                  className="auth-input"
+                  {...phoneField}
+                  onChange={e => {
+                    e.target.value = e.target.value.replace(/\D/g, '').slice(0, 10);
+                    phoneField.onChange(e);
+                  }}
+                />
+              </FormField>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-3">
                 <FormField label="Password" id="password" icon="lock" error={errors.password?.message}>
-                  <input id="password" type="password" autoComplete="new-password" placeholder="••••••••" className="auth-input" {...register('password')} />
+                  <PasswordInput id="password" autoComplete="new-password" placeholder="Create a password" {...register('password')} />
                 </FormField>
-                <FormField label="Phone" id="phoneNumber" icon="phone" error={errors.phoneNumber?.message}>
-                  <input id="phoneNumber" type="tel" autoComplete="tel" placeholder="+1 555 000 0000" className="auth-input" {...register('phoneNumber')} />
+                <FormField label="Confirm Password" id="confirmPassword" icon="lock" error={errors.confirmPassword?.message}>
+                  <PasswordInput id="confirmPassword" autoComplete="new-password" placeholder="Re-enter password" {...register('confirmPassword')} />
                 </FormField>
               </div>
+              {!errors.password && (
+                <p className="text-xs text-slate-500 -mt-2 ml-1">At least 8 characters, with one uppercase letter and one number.</p>
+              )}
 
               <div className="flex items-start gap-3">
                 <input
@@ -273,9 +299,9 @@ export default function Register() {
                 />
                 <label htmlFor="terms" className="text-slate-500 dark:text-slate-400 text-sm leading-relaxed cursor-pointer">
                   I agree to the{' '}
-                  <a href="#" className="text-secondary hover:underline">Terms of Service</a>
+                  <Link to="/terms" target="_blank" className="text-secondary hover:underline">Terms of Service</Link>
                   {' '}and{' '}
-                  <a href="#" className="text-secondary hover:underline">Privacy Policy</a>.
+                  <Link to="/privacy" target="_blank" className="text-secondary hover:underline">Privacy Policy</Link>.
                 </label>
               </div>
               {errors.terms && <p className="field-error text-sm">{errors.terms.message}</p>}

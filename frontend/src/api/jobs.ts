@@ -1,5 +1,5 @@
 import api from './axiosInstance';
-import type { BidResponse, CreateBidPayload, CreateJobPayload, UpdateJobPayload, InviteWithJobResponse, JobInviteStatus, JobResponse, SpringPage } from '@/types/job';
+import type { PublicJobStats, BidResponse, CreateBidPayload, CreateJobPayload, UpdateJobPayload, InviteWithJobResponse, JobInviteStatus, JobResponse, SpringPage } from '@/types/job';
 
 export const jobsApi = {
   create: (payload: CreateJobPayload) =>
@@ -7,6 +7,9 @@ export const jobsApi = {
 
   getAll: (params?: Record<string, string | number | undefined>) =>
     api.get<SpringPage<JobResponse>>('/jobs', { params }).then(r => r.data),
+
+  getPublicStats: () =>
+    api.get<PublicJobStats>('/jobs/public-stats').then(r => r.data),
 
   getById: (id: string) =>
     api.get<JobResponse>(`/jobs/${id}`).then(r => r.data),

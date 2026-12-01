@@ -20,7 +20,7 @@ public class RegisterRequest {
     )
     private String password;
 
-    @Pattern(regexp = "^\\+?[1-9]\\d{6,14}$", message = "Invalid phone number format")
+    @Pattern(regexp = "^[1-9]\\d{9}$", message = "Phone number must be exactly 10 digits")
     private String phoneNumber;
 
     private Role role;

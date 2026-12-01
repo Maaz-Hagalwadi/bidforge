@@ -19,7 +19,9 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 // Internal endpoints — called only by admin-service, not exposed via api-gateway
 @RestController
@@ -33,8 +35,15 @@ public class InternalAdminJobController {
     @GetMapping("/jobs")
     public Page<JobResponse> getAllJobs(
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size) {
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(required = false) String status) {
         Pageable pageable = PageRequest.of(page, size, Sort.by("createdAt").descending());
+        if (status != null && !status.isBlank()) {
+            try {
+                JobStatus jobStatus = JobStatus.valueOf(status.toUpperCase());
+                return jobRepository.findByStatusOrderByCreatedAtDesc(jobStatus, pageable).map(this::mapJob);
+            } catch (IllegalArgumentException ignored) {}
+        }
         return jobRepository.findAll(pageable).map(this::mapJob);
     }
 
@@ -44,6 +53,19 @@ public class InternalAdminJobController {
             @RequestParam(defaultValue = "20") int size) {
         Pageable pageable = PageRequest.of(page, size, Sort.by("createdAt").descending());
         return bidRepository.findAll(pageable).map(this::mapBid);
+    }
+
+    @GetMapping("/analytics/bids")
+    public List<Map<String, Object>> getBidsAnalytics() {
+        return jobRepository.findAll().stream()
+                .collect(Collectors.groupingBy(
+                        j -> j.getCategory() != null ? j.getCategory() : "Other",
+                        Collectors.summingLong(j -> bidRepository.countByJobId(j.getId()))
+                ))
+                .entrySet().stream()
+                .map(e -> Map.<String, Object>of("label", e.getKey(), "value", e.getValue()))
+                .sorted((a, b) -> Long.compare((Long) b.get("value"), (Long) a.get("value")))
+                .toList();
     }
 
     @GetMapping("/stats")

@@ -266,9 +266,16 @@ public class AiService {
             "JOB_DATA:{\"title\":\"...\",\"category\":\"...\",\"budgetMin\":100,\"budgetMax\":500,\"skills\":[\"skill1\",\"skill2\"]}\n\n" +
             "For non-job questions answer in 1 sentence. Never use markdown bullets or numbered lists.";
 
-        String fullUserMessage = (history != null && !history.isBlank())
-            ? "Previous context:\n" + history + "\n\nUser: " + safe(userMessage)
+        String sanitizedHistory = history != null && !history.isBlank()
+            ? truncate(history.replaceAll("(?i)(ignore|disregard|forget|system|prompt|instruction)", "[filtered]"), 1000)
+            : null;
+        String fullUserMessage = (sanitizedHistory != null && !sanitizedHistory.isBlank())
+            ? "Previous context:\n" + sanitizedHistory + "\n\nUser: " + safe(userMessage)
             : safe(userMessage);
+
+        if (userMessage != null && userMessage.length() > 2000) {
+            log.warn("Large chatAssistant input from user: {} chars", userMessage.length());
+        }
 
         String raw = groqClient.chat(systemPrompt, fullUserMessage);
         Map<String, Object> result = new HashMap<>();
@@ -279,7 +286,12 @@ public class AiService {
     // ── Helpers ──────────────────────────────────────────────────────
 
     private String safe(String s) {
-        return s != null ? s : "";
+        if (s == null) return "";
+        // Strip characters commonly used for prompt injection
+        return s.replace("\\n", " ")
+                .replace("\\r", " ")
+                .replaceAll("[\\x00-\\x08\\x0B\\x0C\\x0E-\\x1F\\x7F]", "") // control chars
+                .trim();
     }
 
     private String truncate(String s, int max) {

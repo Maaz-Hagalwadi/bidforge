@@ -10,6 +10,7 @@ import com.bidforge.job.common.exception.UserNotFoundException;
 import com.bidforge.job.job.dto.request.CreateJobRequest;
 import com.bidforge.job.job.dto.request.UpdateJobRequest;
 import com.bidforge.job.job.dto.response.JobResponse;
+import com.bidforge.job.job.dto.response.PublicJobStatsResponse;
 import com.bidforge.job.job.enums.JobStatus;
 import com.bidforge.job.job.enums.Visibility;
 import com.bidforge.job.job_invite.InviteStatus;
@@ -260,5 +261,19 @@ public class JobService {
                 .createdAt(job.getCreatedAt())
                 .updatedAt(job.getUpdatedAt())
                 .build();
+    }
+
+    /** Public landing-page numbers. Only PUBLIC jobs are counted; drafts and cancelled jobs are excluded. */
+    @Transactional(readOnly = true)
+    public PublicJobStatsResponse getPublicStats() {
+        return new PublicJobStatsResponse(
+                jobRepository.countByStatusAndVisibility(JobStatus.OPEN, Visibility.PUBLIC),
+                jobRepository.countByVisibilityAndStatusInAndCreatedAtAfter(
+                        Visibility.PUBLIC,
+                        java.util.List.of(JobStatus.OPEN, JobStatus.ASSIGNED, JobStatus.COMPLETED),
+                        LocalDateTime.now().minusDays(7)),
+                jobRepository.countDistinctCategoriesByStatusAndVisibility(JobStatus.OPEN, Visibility.PUBLIC),
+                jobRepository.countByStatus(JobStatus.COMPLETED)
+        );
     }
 }

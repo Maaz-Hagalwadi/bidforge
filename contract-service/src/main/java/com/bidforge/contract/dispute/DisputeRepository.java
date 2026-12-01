@@ -14,4 +14,6 @@ public interface DisputeRepository extends JpaRepository<Dispute, UUID> {
     List<Dispute> findByContractClientIdOrContractFreelancerId(Long clientId, Long freelancerId);
 
     Page<Dispute> findAll(Pageable pageable);
+
+    Page<Dispute> findByStatus(DisputeStatus status, Pageable pageable);
 }

@@ -8,6 +8,7 @@ import com.bidforge.app.contract.ContractRepository;
 import com.bidforge.app.job.dto.request.CreateJobRequest;
 import com.bidforge.app.job.dto.request.UpdateJobRequest;
 import com.bidforge.app.job.dto.response.JobResponse;
+import com.bidforge.app.job.dto.response.PublicJobStatsResponse;
 import com.bidforge.app.job.enums.JobStatus;
 import com.bidforge.app.job.enums.Visibility;
 import com.bidforge.app.job.events.JobCreatedEvent;
@@ -20,6 +21,7 @@ import com.bidforge.app.user.Role;
 import com.bidforge.app.user.User;
 import com.bidforge.app.user.UserRepository;
 import lombok.RequiredArgsConstructor;
+import java.time.LocalDateTime;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.jpa.domain.Specification;
@@ -348,5 +350,19 @@ public class JobService {
                 .createdAt(job.getCreatedAt())
                 .updatedAt(job.getUpdatedAt())
                 .build();
+    }
+
+    /** Public landing-page numbers. Only PUBLIC jobs are counted; drafts and cancelled jobs are excluded. */
+    @Transactional(readOnly = true)
+    public PublicJobStatsResponse getPublicStats() {
+        return new PublicJobStatsResponse(
+                jobRepository.countByStatusAndVisibility(JobStatus.OPEN, Visibility.PUBLIC),
+                jobRepository.countByVisibilityAndStatusInAndCreatedAtAfter(
+                        Visibility.PUBLIC,
+                        java.util.List.of(JobStatus.OPEN, JobStatus.ASSIGNED, JobStatus.COMPLETED),
+                        LocalDateTime.now().minusDays(7)),
+                jobRepository.countDistinctCategoriesByStatusAndVisibility(JobStatus.OPEN, Visibility.PUBLIC),
+                jobRepository.countByStatus(JobStatus.COMPLETED)
+        );
     }
 }

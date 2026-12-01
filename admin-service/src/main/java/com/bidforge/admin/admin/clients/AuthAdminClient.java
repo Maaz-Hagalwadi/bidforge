@@ -16,13 +16,21 @@ public class AuthAdminClient {
     @Value("${auth-service.url}")
     private String authUrl;
 
+    @Value("${internal.api-key}")
+    private String internalApiKey;
+
     public Object getUsers(String token, int page, int size, String q) {
-        String url = UriComponentsBuilder.fromHttpUrl(authUrl + "/internal/admin/users")
+        return getUsers(token, page, size, q, null, null);
+    }
+
+    public Object getUsers(String token, int page, int size, String q, String role, String status) {
+        UriComponentsBuilder builder = UriComponentsBuilder.fromHttpUrl(authUrl + "/internal/admin/users")
                 .queryParam("page", page)
                 .queryParam("size", size)
-                .queryParam("q", q)
-                .toUriString();
-        return exchange(url, HttpMethod.GET, null, token);
+                .queryParam("q", q);
+        if (role != null) builder.queryParam("role", role);
+        if (status != null) builder.queryParam("status", status);
+        return exchange(builder.toUriString(), HttpMethod.GET, null, token);
     }
 
     public Object banUser(String token, Long id) {
@@ -42,9 +50,20 @@ public class AuthAdminClient {
     }
 
     public Object getLoginActivity(String token, int page, int size) {
-        String url = UriComponentsBuilder.fromHttpUrl(authUrl + "/internal/admin/login-activity")
+        return getLoginActivity(token, page, size, null);
+    }
+
+    public Object getLoginActivity(String token, int page, int size, Long userId) {
+        UriComponentsBuilder builder = UriComponentsBuilder.fromHttpUrl(authUrl + "/internal/admin/login-activity")
                 .queryParam("page", page)
-                .queryParam("size", size)
+                .queryParam("size", size);
+        if (userId != null) builder.queryParam("userId", userId);
+        return exchange(builder.toUriString(), HttpMethod.GET, null, token);
+    }
+
+    public Object getUserAnalytics(String token, int weeks) {
+        String url = UriComponentsBuilder.fromHttpUrl(authUrl + "/internal/admin/analytics/users")
+                .queryParam("weeks", weeks)
                 .toUriString();
         return exchange(url, HttpMethod.GET, null, token);
     }
@@ -52,6 +71,7 @@ public class AuthAdminClient {
     private Object exchange(String url, HttpMethod method, Object body, String token) {
         HttpHeaders headers = new HttpHeaders();
         headers.set("Authorization", token);
+        headers.set("X-Internal-Api-Key", internalApiKey);
         ResponseEntity<Object> response = restTemplate.exchange(
                 url, method, new HttpEntity<>(body, headers), Object.class);
         return response.getBody();

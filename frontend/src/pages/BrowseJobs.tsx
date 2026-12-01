@@ -7,11 +7,14 @@ import { useAuth } from '@/context/AuthContext';
 import { jobsApi } from '@/api/jobs';
 import { aiApi } from '@/api/ai';
 import { Navbar } from '@/components/Navbar';
+import { PublicHeader } from '@/components/landing/PublicHeader';
+import { useForceLightMode } from '@/components/landing/useForceLightMode';
 import { Footer } from '@/components/Footer';
 import { ProfileDropdown } from '@/components/ui/ProfileDropdown';
 import { PageLoader } from '@/components/ui/PageLoader';
 import { MobileNavDrawer } from '@/components/MobileNavDrawer';
 import type { JobResponse, SpringPage } from '@/types/job';
+import { ProPlanCard } from '@/components/ui/ProPlanCard';
 
 
 const EXP_CFG: Record<string, { label: string; cls: string }> = {
@@ -235,6 +238,9 @@ export default function BrowseJobs() {
   const handleLogout = async () => { await logout(); navigate('/login', { replace: true }); };
   const initials = user ? getInitials(user.name) : '?';
 
+  // Logged-out visitors get the same light look as the landing page.
+  useForceLightMode(!user);
+
   const jobs = result?.content ?? [];
   const totalPages = result?.totalPages ?? 0;
   const totalElements = result?.totalElements ?? 0;
@@ -273,7 +279,7 @@ export default function BrowseJobs() {
 
   return (
     <div className="min-h-screen flex flex-col">
-      <Navbar variant="app" authRight={navRight} navLeft={navLeft} />
+      {user ? <Navbar variant="app" authRight={navRight} navLeft={navLeft} /> : <PublicHeader />}
       {user && <MobileNavDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)} links={sidebarLinks} onLogout={handleLogout} />}
 
       <div className="flex flex-1 min-h-0">
@@ -298,13 +304,7 @@ export default function BrowseJobs() {
             ))}
           </nav>
           <div className="mt-auto p-3 space-y-2 border-t border-slate-200 dark:border-white/10 flex-shrink-0">
-            {sidebarOpen && (
-              <div className="bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 text-slate-900 dark:text-white rounded-xl p-4">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-900 dark:text-white/60 mb-1">PRO PLAN</p>
-                <p className="text-xs font-semibold leading-relaxed mb-3 text-slate-900 dark:text-white/60">Unlimited active contracts and priority support.</p>
-                <button className="w-full py-2 bg-secondary text-white rounded-lg text-xs font-bold hover:brightness-110 transition-all">Upgrade Now</button>
-              </div>
-            )}
+            {sidebarOpen && <ProPlanCard />}
             <button onClick={handleLogout} title={!sidebarOpen ? 'Sign Out' : undefined}
               className={['w-full flex items-center gap-3 rounded-lg py-2.5 text-slate-900 dark:text-white/60 hover:bg-red-500/20 hover:text-red-400 transition-colors', sidebarOpen ? 'px-3' : 'justify-center px-2'].join(' ')}>
               <span className="material-symbols-outlined text-[20px] flex-shrink-0">logout</span>
@@ -607,13 +607,13 @@ export default function BrowseJobs() {
             {activeTab === 'browse' && <>
             {/* Header & count */}
             {!loading && result && (
-              <div className="flex justify-between items-center px-1">
-                <h2 className="text-xl font-bold text-on-surface">
+              <div className="flex justify-between items-center gap-3 px-1">
+                <h2 className="text-lg sm:text-xl font-bold text-on-surface">
                   Available Projects{' '}
                   <span className="text-on-surface-variant font-normal text-base ml-1">({totalElements})</span>
                 </h2>
                 <div className="flex items-center gap-2">
-                  <span className="text-xs text-on-surface-variant font-medium">Sort by</span>
+                  <span className="hidden sm:inline text-xs text-on-surface-variant font-medium">Sort by</span>
                   <select
                     value={sortBy}
                     onChange={e => { setSortBy(e.target.value); setPage(0); }}

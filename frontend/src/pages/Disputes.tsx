@@ -11,6 +11,7 @@ import { ProfileDropdown } from '@/components/ui/ProfileDropdown';
 import { PageLoader } from '@/components/ui/PageLoader';
 import { MobileNavDrawer } from '@/components/MobileNavDrawer';
 import type { DisputeResponse, DisputeStatus } from '@/types/dispute';
+import { ProPlanCard } from '@/components/ui/ProPlanCard';
 
 function getInitials(name: string) {
   return name.split(' ').map(w => w[0]).join('').toUpperCase().slice(0, 2);
@@ -155,7 +156,8 @@ export default function Disputes() {
               </button>
             ))}
           </nav>
-          <div className="mt-auto p-3 border-t border-slate-200 dark:border-white/10 flex-shrink-0">
+          <div className="mt-auto p-3 space-y-2 border-t border-slate-200 dark:border-white/10 flex-shrink-0">
+            {sidebarOpen && <ProPlanCard />}
             <button onClick={handleLogout} title={!sidebarOpen ? 'Sign Out' : undefined}
               className={['w-full flex items-center gap-3 rounded-lg py-2.5 text-slate-900 dark:text-white/60 hover:bg-red-500/20 hover:text-red-400 transition-colors', sidebarOpen ? 'px-3' : 'justify-center px-2'].join(' ')}>
               <span className="material-symbols-outlined text-[20px] flex-shrink-0">logout</span>

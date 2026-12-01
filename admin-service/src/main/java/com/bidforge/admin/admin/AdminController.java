@@ -28,8 +28,10 @@ public class AdminController {
     public Object getUsers(HttpServletRequest req,
                            @RequestParam(defaultValue = "0") int page,
                            @RequestParam(defaultValue = "20") int size,
-                           @RequestParam(defaultValue = "") String q) {
-        return authClient.getUsers(req.getHeader("Authorization"), page, size, q);
+                           @RequestParam(defaultValue = "") String q,
+                           @RequestParam(required = false) String role,
+                           @RequestParam(required = false) String status) {
+        return authClient.getUsers(req.getHeader("Authorization"), page, size, q, role, status);
     }
 
     @PatchMapping("/users/{id}/ban")
@@ -51,16 +53,18 @@ public class AdminController {
     @GetMapping("/login-activity")
     public Object getLoginActivity(HttpServletRequest req,
                                    @RequestParam(defaultValue = "0") int page,
-                                   @RequestParam(defaultValue = "20") int size) {
-        return authClient.getLoginActivity(req.getHeader("Authorization"), page, size);
+                                   @RequestParam(defaultValue = "20") int size,
+                                   @RequestParam(required = false) Long userId) {
+        return authClient.getLoginActivity(req.getHeader("Authorization"), page, size, userId);
     }
 
     // Jobs
     @GetMapping("/jobs")
     public Object getJobs(HttpServletRequest req,
                           @RequestParam(defaultValue = "0") int page,
-                          @RequestParam(defaultValue = "20") int size) {
-        return jobClient.getJobs(req.getHeader("Authorization"), page, size);
+                          @RequestParam(defaultValue = "20") int size,
+                          @RequestParam(required = false) String status) {
+        return jobClient.getJobs(req.getHeader("Authorization"), page, size, status);
     }
 
     // Contracts
@@ -75,8 +79,9 @@ public class AdminController {
     @GetMapping("/disputes")
     public Object getDisputes(HttpServletRequest req,
                               @RequestParam(defaultValue = "0") int page,
-                              @RequestParam(defaultValue = "20") int size) {
-        return contractClient.getDisputes(req.getHeader("Authorization"), page, size);
+                              @RequestParam(defaultValue = "20") int size,
+                              @RequestParam(required = false) String status) {
+        return contractClient.getDisputes(req.getHeader("Authorization"), page, size, status);
     }
 
     @PatchMapping("/disputes/{id}/under-review")
@@ -91,8 +96,40 @@ public class AdminController {
 
     // Payments
     @GetMapping("/payments")
-    public Object getPayments(HttpServletRequest req) {
-        return contractClient.getPayments(req.getHeader("Authorization"));
+    public Object getPayments(HttpServletRequest req,
+                              @RequestParam(defaultValue = "0") int page,
+                              @RequestParam(defaultValue = "20") int size,
+                              @RequestParam(required = false) String status) {
+        return contractClient.getPayments(req.getHeader("Authorization"), page, size, status);
+    }
+
+    @GetMapping("/payments/summary")
+    public Object getPaymentSummary(HttpServletRequest req) {
+        return contractClient.getPaymentSummary(req.getHeader("Authorization"));
+    }
+
+    // Analytics
+    @GetMapping("/analytics/revenue")
+    public Object getRevenueAnalytics(HttpServletRequest req,
+                                      @RequestParam(defaultValue = "12") int months) {
+        return contractClient.getRevenueAnalytics(req.getHeader("Authorization"), months);
+    }
+
+    @GetMapping("/analytics/users")
+    public Object getUserAnalytics(HttpServletRequest req,
+                                   @RequestParam(defaultValue = "12") int weeks) {
+        return authClient.getUserAnalytics(req.getHeader("Authorization"), weeks);
+    }
+
+    @GetMapping("/analytics/bids")
+    public Object getBidsAnalytics(HttpServletRequest req) {
+        return jobClient.getBidsAnalytics(req.getHeader("Authorization"));
+    }
+
+    @GetMapping("/analytics/disputes")
+    public Object getDisputesAnalytics(HttpServletRequest req,
+                                       @RequestParam(defaultValue = "12") int months) {
+        return contractClient.getDisputesAnalytics(req.getHeader("Authorization"), months);
     }
 
     // Stats (aggregated from all services)

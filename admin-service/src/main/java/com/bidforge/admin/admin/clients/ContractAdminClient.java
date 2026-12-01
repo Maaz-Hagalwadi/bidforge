@@ -18,6 +18,9 @@ public class ContractAdminClient {
     @Value("${contract-service.url}")
     private String contractUrl;
 
+    @Value("${internal.api-key}")
+    private String internalApiKey;
+
     public Object getContracts(String token, int page, int size) {
         String url = UriComponentsBuilder.fromHttpUrl(contractUrl + "/internal/admin/contracts")
                 .queryParam("page", page)
@@ -27,15 +30,45 @@ public class ContractAdminClient {
     }
 
     public Object getDisputes(String token, int page, int size) {
-        String url = UriComponentsBuilder.fromHttpUrl(contractUrl + "/internal/admin/disputes")
+        return getDisputes(token, page, size, null);
+    }
+
+    public Object getDisputes(String token, int page, int size, String status) {
+        UriComponentsBuilder builder = UriComponentsBuilder.fromHttpUrl(contractUrl + "/internal/admin/disputes")
                 .queryParam("page", page)
-                .queryParam("size", size)
+                .queryParam("size", size);
+        if (status != null) builder.queryParam("status", status);
+        return exchange(builder.toUriString(), HttpMethod.GET, null, token);
+    }
+
+    public Object getPayments(String token) {
+        return getPayments(token, 0, 20, null);
+    }
+
+    public Object getPayments(String token, int page, int size, String status) {
+        UriComponentsBuilder builder = UriComponentsBuilder.fromHttpUrl(contractUrl + "/internal/admin/payments")
+                .queryParam("page", page)
+                .queryParam("size", size);
+        if (status != null) builder.queryParam("status", status);
+        return exchange(builder.toUriString(), HttpMethod.GET, null, token);
+    }
+
+    public Object getPaymentSummary(String token) {
+        return exchange(contractUrl + "/internal/admin/payments/summary", HttpMethod.GET, null, token);
+    }
+
+    public Object getRevenueAnalytics(String token, int months) {
+        String url = UriComponentsBuilder.fromHttpUrl(contractUrl + "/internal/admin/analytics/revenue")
+                .queryParam("months", months)
                 .toUriString();
         return exchange(url, HttpMethod.GET, null, token);
     }
 
-    public Object getPayments(String token) {
-        return exchange(contractUrl + "/internal/admin/payments", HttpMethod.GET, null, token);
+    public Object getDisputesAnalytics(String token, int months) {
+        String url = UriComponentsBuilder.fromHttpUrl(contractUrl + "/internal/admin/analytics/disputes")
+                .queryParam("months", months)
+                .toUriString();
+        return exchange(url, HttpMethod.GET, null, token);
     }
 
     public Object markDisputeUnderReview(String token, UUID id) {
@@ -53,6 +86,7 @@ public class ContractAdminClient {
     private Object exchange(String url, HttpMethod method, Object body, String token) {
         HttpHeaders headers = new HttpHeaders();
         headers.set("Authorization", token);
+        headers.set("X-Internal-Api-Key", internalApiKey);
         ResponseEntity<Object> response = restTemplate.exchange(
                 url, method, new HttpEntity<>(body, headers), Object.class);
         return response.getBody();

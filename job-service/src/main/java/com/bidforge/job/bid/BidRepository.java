@@ -19,4 +19,6 @@ public interface BidRepository extends JpaRepository<Bid, UUID> {
     List<Bid> findByFreelancerId(Long freelancerId);
 
     long countByStatus(BidStatus status);
+
+    long countByJobId(UUID jobId);
 }

@@ -1,6 +1,7 @@
 package com.bidforge.job.job;
 
 import com.bidforge.job.job.enums.JobStatus;
+import com.bidforge.job.job.enums.Visibility;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -24,6 +25,17 @@ public interface JobRepository extends JpaRepository<Job, UUID>, JpaSpecificatio
     Optional<Job> findByIdWithLock(@Param("id") UUID id);
 
     long countByStatus(JobStatus status);
+
+    long countByStatusAndVisibility(JobStatus status, Visibility visibility);
+
+    long countByVisibilityAndStatusInAndCreatedAtAfter(Visibility visibility,
+                                                        java.util.Collection<JobStatus> statuses,
+                                                        java.time.LocalDateTime createdAfter);
+
+    @Query("SELECT COUNT(DISTINCT j.category) FROM Job j " +
+           "WHERE j.status = :status AND j.visibility = :visibility AND j.category IS NOT NULL")
+    long countDistinctCategoriesByStatusAndVisibility(@Param("status") JobStatus status,
+                                                      @Param("visibility") Visibility visibility);
 
     Page<Job> findAllByOrderByCreatedAtDesc(Pageable pageable);
 

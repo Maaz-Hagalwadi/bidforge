@@ -24,10 +24,12 @@ export interface RecentProject {
 }
 
 export interface RecommendedFreelancer {
+  id?: number;
   name: string;
   title: string;
   rating: number;
-  reviewsCount: number;
+  reviewsCount?: number;
+  profileImageUrl?: string;
 }
 
 export interface NewsItem {

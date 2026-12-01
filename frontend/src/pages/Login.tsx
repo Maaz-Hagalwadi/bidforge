@@ -14,12 +14,23 @@ import {
 import { useAuth } from '@/context/AuthContext';
 import { useTheme } from '@/context/ThemeContext';
 import { FormField } from '@/components/ui/FormField';
+import { PasswordInput } from '@/components/ui/PasswordInput';
 import { BidForgeLoader } from '@/components/ui/BidForgeLoader';
 import { Navbar } from '@/components/Navbar';
 import type { ApiError } from '@/types/auth';
 
 const HERO_IMAGE =
   'https://images.unsplash.com/photo-1497366216548-37526070297c?auto=format&fit=crop&w=1600&q=85';
+
+function FormError({ message }: { message?: string }) {
+  if (!message) return null;
+  return (
+    <div role="alert" className="flex items-start gap-2.5 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-600 dark:text-red-300">
+      <span aria-hidden="true" className="material-symbols-outlined text-[18px] flex-shrink-0 mt-px">error</span>
+      <span>{message}</span>
+    </div>
+  );
+}
 
 type Mode = 'password' | 'otp';
 type OtpStep = 'email' | 'code';
@@ -93,6 +104,8 @@ export default function Login() {
   const { register, handleSubmit, setError, formState: { errors, isSubmitting } } = passwordForm;
 
   const onSubmit = async (values: LoginFormValues) => {
+    setUnverifiedEmail('');
+    setResendSent(false);
     try {
       const u = await login(values);
       setTheme('light');
@@ -107,7 +120,7 @@ export default function Login() {
           setResendSent(false);
           setError('root', { message: apiErr.message });
         } else if (err.response.status === 401) {
-          setError('root', { message: 'Invalid email or password.' });
+          setError('root', { message: 'Incorrect email or password. Please check and try again.' });
         } else {
           setError('root', { message: apiErr?.message ?? 'Login failed. Please try again.' });
         }
@@ -320,15 +333,17 @@ export default function Login() {
               </p>
             </div>
 
-            <div className="grid grid-cols-3 gap-6 pt-7 border-t border-white/10">
+            <div className="space-y-4 pt-7 border-t border-white/10">
               {[
-                { value: '15K+', label: 'Freelancers' },
-                { value: '$2M+', label: 'Paid out' },
-                { value: '4.9★', label: 'Avg rating' },
-              ].map(({ value, label }) => (
-                <div key={label}>
-                  <p className="text-white text-2xl font-bold">{value}</p>
-                  <p className="text-white/45 text-xs mt-1 uppercase tracking-wide">{label}</p>
+                { icon: 'lock', text: 'Milestone payments held safely in escrow' },
+                { icon: 'forum', text: 'Real-time chat on every contract' },
+                { icon: 'notifications', text: 'Live updates on bids and approvals' },
+              ].map(({ icon, text }) => (
+                <div key={icon} className="flex items-center gap-3">
+                  <div className="w-8 h-8 rounded-lg bg-secondary/15 border border-secondary/20 flex items-center justify-center flex-shrink-0">
+                    <span className="material-symbols-outlined text-secondary text-base">{icon}</span>
+                  </div>
+                  <p className="text-white/60 text-sm">{text}</p>
                 </div>
               ))}
             </div>
@@ -363,9 +378,7 @@ export default function Login() {
             )}
 
             {/* Google — primary CTA */}
-            {googleError && (
-              <p className="field-error text-sm text-center mb-3">{googleError}</p>
-            )}
+            {googleError && <div className="mb-3"><FormError message={googleError} /></div>}
             <button
               type="button"
               onClick={() => googleOAuth()}
@@ -409,9 +422,7 @@ export default function Login() {
             {/* ── Password mode ── */}
             {mode === 'password' && (
               <div className="space-y-4">
-                {errors.root && !unverifiedEmail && (
-                  <p className="field-error text-sm text-center">{errors.root.message}</p>
-                )}
+                {!unverifiedEmail && <FormError message={errors.root?.message} />}
                 {unverifiedEmail && (
                   <div className="bg-amber-500/10 border border-amber-500/20 rounded-xl px-4 py-3 text-amber-300 text-sm">
                     <p className="font-semibold mb-1">Email not verified</p>
@@ -431,11 +442,11 @@ export default function Login() {
 
                 <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
                   <FormField label="Email" id="email" icon="mail" error={errors.email?.message}>
-                    <input id="email" type="email" autoComplete="email" placeholder="you@example.com" className="auth-input" {...register('email')} />
+                    <input id="email" type="email" autoComplete="email" placeholder="Enter your email address" className="auth-input" {...register('email')} />
                   </FormField>
 
                   <FormField label="Password" id="password" icon="lock" error={errors.password?.message}>
-                    <input id="password" type="password" autoComplete="current-password" placeholder="••••••••" className="auth-input" {...register('password')} />
+                    <PasswordInput id="password" autoComplete="current-password" placeholder="Enter your password" {...register('password')} />
                   </FormField>
 
                   <div className="flex justify-end -mt-1">
@@ -460,12 +471,10 @@ export default function Login() {
               <div className="space-y-4">
                 {otpStep === 'email' && (
                   <>
-                    {otpEmailForm.formState.errors.root && (
-                      <p className="field-error text-sm text-center">{otpEmailForm.formState.errors.root.message}</p>
-                    )}
+                    <FormError message={otpEmailForm.formState.errors.root?.message} />
                     <form onSubmit={otpEmailForm.handleSubmit(onSendOtp)} className="space-y-4" noValidate>
                       <FormField label="Email" id="otp-email" icon="mail" error={otpEmailForm.formState.errors.email?.message}>
-                        <input id="otp-email" type="email" autoComplete="email" placeholder="you@example.com" className="auth-input" {...otpEmailForm.register('email')} />
+                        <input id="otp-email" type="email" autoComplete="email" placeholder="Enter your email address" className="auth-input" {...otpEmailForm.register('email')} />
                       </FormField>
                       <button
                         type="submit"
@@ -493,9 +502,7 @@ export default function Login() {
                         New code sent. Check your inbox.
                       </div>
                     )}
-                    {otpCodeForm.formState.errors.root && (
-                      <p className="field-error text-sm text-center">{otpCodeForm.formState.errors.root.message}</p>
-                    )}
+                    <FormError message={otpCodeForm.formState.errors.root?.message} />
 
                     <form onSubmit={otpCodeForm.handleSubmit(onVerifyOtp)} className="space-y-4" noValidate>
                       <FormField label="6-Digit Code" id="otp-code" icon="pin" error={otpCodeForm.formState.errors.otp?.message}>
@@ -504,9 +511,9 @@ export default function Login() {
                           type="text"
                           inputMode="numeric"
                           autoComplete="one-time-code"
-                          placeholder="123456"
+                          placeholder="Enter 6-digit code"
                           maxLength={6}
-                          className="auth-input tracking-[0.5em] text-center text-lg"
+                          className="auth-input tracking-[0.5em] text-center text-lg placeholder:tracking-normal placeholder:text-sm"
                           {...otpCodeForm.register('otp')}
                         />
                       </FormField>

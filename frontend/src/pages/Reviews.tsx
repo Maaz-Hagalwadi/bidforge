@@ -11,6 +11,7 @@ import { ProfileDropdown } from '@/components/ui/ProfileDropdown';
 import { PageLoader } from '@/components/ui/PageLoader';
 import { MobileNavDrawer } from '@/components/MobileNavDrawer';
 import type { ReviewResponse } from '@/types/review';
+import { ProPlanCard } from '@/components/ui/ProPlanCard';
 
 
 function getInitials(name: string) {
@@ -143,6 +144,11 @@ export default function Reviews() {
           </button>
         ))}
       </nav>
+      {sidebarOpen && (
+        <div className="mt-auto p-3 border-t border-slate-200 dark:border-white/10 flex-shrink-0">
+          <ProPlanCard />
+        </div>
+      )}
     </aside>
   );
 

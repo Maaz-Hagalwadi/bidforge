@@ -30,7 +30,13 @@ api.interceptors.response.use(
   async (error) => {
     const original = error.config as typeof error.config & { _retry?: boolean };
 
-    if (error.response?.status !== 401 || original._retry) {
+    // A 401 from an auth endpoint (wrong password, bad Google/OTP token, expired
+    // refresh token) is a real answer, not an expired session: hand it straight
+    // back to the caller so the form can show the error.
+    const url: string = original?.url ?? '';
+    const isAuthEndpoint = /^\/?auth\//.test(url.replace(BASE_URL, ''));
+
+    if (error.response?.status !== 401 || original._retry || isAuthEndpoint) {
       return Promise.reject(error);
     }
 
@@ -62,8 +68,10 @@ api.interceptors.response.use(
       flushQueue(err, null);
       sessionStorage.removeItem('accessToken');
       localStorage.removeItem('refreshToken');
-      window.location.href = '/login';
-      return Promise.reject(err);
+      // Session is gone — send the user to sign in (no reload if already there).
+      if (window.location.pathname !== '/login') window.location.href = '/login';
+      // Keep the original HTTP error so callers can still read the server's response.
+      return Promise.reject(error);
     } finally {
       isRefreshing = false;
     }

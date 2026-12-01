@@ -18,6 +18,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @Service
@@ -78,10 +79,26 @@ public class MilestoneService {
                 .stream().map(this::mapToResponse).toList();
     }
 
+    @Transactional
+    public List<MilestoneResponse> getClientMilestones(UserInfo client) {
+        return milestoneRepository.findByContractClientId(client.id())
+                .stream().map(this::mapToResponse).toList();
+    }
+
+    @Transactional
+    public Map<String, Object> createPaymentIntent(UUID id, UserInfo client) {
+        Milestone m = milestoneRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Milestone not found"));
+        if (!m.getContract().getClientId().equals(client.id())) throw new AccessDeniedException("Not your milestone");
+        if (m.isFunded()) throw new IllegalStateException("Already funded");
+        Map<String, Object> result = stripeService.createPaymentIntentWithSecret(m.getAmount(), "usd");
+        return Map.of("clientSecret", result.get("clientSecret"), "amount", m.getAmount());
+    }
+
     // Fund milestone — in production this would verify a Stripe PaymentIntent.
     // Simplified here: client calls PATCH /milestones/{id}/fund and it's immediately escrowed.
     @Transactional
-    public void fundMilestone(UUID id, UserInfo client) {
+    public void fundMilestone(UUID id, UserInfo client, String paymentIntentId) {
         Milestone m = milestoneRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Milestone not found"));
 
@@ -92,7 +109,9 @@ public class MilestoneService {
         m.setStatus(MilestoneStatus.FUNDED);
         milestoneRepository.save(m);
 
-        String intentId = stripeService.createPaymentIntent(m.getAmount(), "usd");
+        String intentId = (paymentIntentId != null && !paymentIntentId.isBlank())
+                ? paymentIntentId
+                : stripeService.createPaymentIntent(m.getAmount(), "usd");
 
         Payment payment = Payment.builder()
                 .milestone(m)
@@ -147,13 +166,52 @@ public class MilestoneService {
         payment.setStatus(PaymentStatus.RELEASED);
         paymentRepository.save(payment);
 
-        stripeService.releasePayment(payment.getStripePaymentIntentId());
+        stripeService.releasePayment(payment.getStripePaymentIntentId(), m.getContract().getFreelancerStripeAccountId(), m.getAmount());
 
         kafkaNotificationProducer.send(
                 m.getContract().getFreelancerId(), m.getContract().getFreelancerEmail(),
                 "Milestone Approved",
                 "\"" + m.getTitle() + "\" was approved. Payment is being released.",
                 "MILESTONE_APPROVED",
+                m.getContract().getId()
+        );
+    }
+
+    @Transactional
+    public void rejectMilestone(UUID id, UserInfo client) {
+        Milestone m = milestoneRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Milestone not found"));
+        if (!m.getContract().getClientId().equals(client.id())) throw new AccessDeniedException("Not your milestone");
+        if (m.getStatus() != MilestoneStatus.SUBMITTED) throw new IllegalStateException("Can only reject submitted milestones");
+        m.setStatus(MilestoneStatus.REJECTED);
+        milestoneRepository.save(m);
+        kafkaNotificationProducer.send(
+                m.getContract().getFreelancerId(), m.getContract().getFreelancerEmail(),
+                "Milestone Rejected",
+                "\"" + m.getTitle() + "\" was rejected. Please revise and resubmit.",
+                "MILESTONE_REJECTED",
+                m.getContract().getId()
+        );
+    }
+
+    @Transactional
+    public void refundMilestone(UUID id, UserInfo client) {
+        Milestone m = milestoneRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Milestone not found"));
+        if (!m.getContract().getClientId().equals(client.id())) throw new AccessDeniedException("Not your milestone");
+        if (!m.isFunded()) throw new IllegalStateException("Milestone is not funded");
+        m.setStatus(MilestoneStatus.PENDING);
+        m.setFunded(false);
+        milestoneRepository.save(m);
+        paymentRepository.findByMilestone(m).ifPresent(payment -> {
+            payment.setStatus(PaymentStatus.REFUNDED);
+            paymentRepository.save(payment);
+        });
+        kafkaNotificationProducer.send(
+                m.getContract().getFreelancerId(), m.getContract().getFreelancerEmail(),
+                "Milestone Refunded",
+                "The escrow for \"" + m.getTitle() + "\" has been refunded.",
+                "MILESTONE_REFUNDED",
                 m.getContract().getId()
         );
     }
