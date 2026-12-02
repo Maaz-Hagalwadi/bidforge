@@ -271,12 +271,12 @@ export default function Landing() {
                 <span className="text-xs font-semibold text-secondary uppercase tracking-wider">Escrow-protected freelancing</span>
               </div>
 
-              <h1 className="lp-hero-in text-[40px] sm:text-[58px] leading-[1.05] font-extrabold text-slate-900 tracking-tight mb-6" style={{ animationDelay: '80ms' }}>
+              <h1 className="lp-hero-in text-[32px] sm:text-[46px] leading-[1.05] font-extrabold text-slate-900 tracking-tight mb-6" style={{ animationDelay: '80ms' }}>
                 Hire freelancers.<br />
                 <span className="text-secondary">Pay only when</span> the work is done.
               </h1>
 
-              <p className="lp-hero-in text-[15px] sm:text-[17px] text-slate-600 leading-relaxed mb-7 sm:mb-8 max-w-lg" style={{ animationDelay: '160ms' }}>
+              <p className="lp-hero-in text-[13px] sm:text-[15px] text-slate-600 leading-relaxed mb-7 sm:mb-8 max-w-lg" style={{ animationDelay: '160ms' }}>
                 Post a job, compare bids, and fund each milestone into escrow. Payment is released only when you
                 approve the deliverable — with real-time chat and AI tools built in.
               </p>
