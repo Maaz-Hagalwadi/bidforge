@@ -160,6 +160,7 @@ export default function BrowseJobs() {
   const [matchMap, setMatchMap] = useState<Record<string, { score: number; reason: string }>>({});
 
   const toggleSave = (job: JobResponse) => {
+    if (!user) { navigate('/login'); return; }
     setSavedJobs(prev => {
       const next = new Map(prev);
       if (next.has(job.id)) next.delete(job.id);
@@ -746,11 +747,21 @@ export default function BrowseJobs() {
                                   View &amp; Bid
                                 </button>
                               )}
-                              <button onClick={() => toggleSave(job)}
-                                className={`px-3 py-1.5 rounded-lg text-sm font-semibold border transition-all flex items-center gap-1.5 ${isSaved ? 'bg-secondary/15 border-secondary text-secondary' : 'border-secondary/30 text-secondary hover:bg-secondary/10'}`}>
-                                <span className="material-symbols-outlined text-[18px]">{isSaved ? 'bookmark_added' : 'bookmark'}</span>
-                                {isSaved ? 'Saved' : 'Save'}
-                              </button>
+                              <div className="relative group/save">
+                                <button onClick={() => toggleSave(job)}
+                                  className={`px-3 py-1.5 rounded-lg text-sm font-semibold border transition-all flex items-center gap-1.5 ${isSaved ? 'bg-secondary/15 border-secondary text-secondary' : 'border-secondary/30 text-secondary hover:bg-secondary/10'}`}>
+                                  <span className="material-symbols-outlined text-[18px]">{isSaved ? 'bookmark_added' : 'bookmark'}</span>
+                                  {isSaved ? 'Saved' : 'Save'}
+                                </button>
+                                {!user && (
+                                  <div className="absolute bottom-full right-0 mb-2 w-44 pointer-events-none opacity-0 group-hover/save:opacity-100 transition-opacity duration-200 z-20">
+                                    <div className="bg-slate-800 text-white text-xs font-medium rounded-lg px-3 py-2 text-center shadow-lg">
+                                      Log in to save jobs
+                                    </div>
+                                    <div className="w-2.5 h-2.5 bg-slate-800 rotate-45 absolute -bottom-1 right-5" />
+                                  </div>
+                                )}
+                              </div>
                             </div>
                           </div>
                         </div>
@@ -828,11 +839,21 @@ export default function BrowseJobs() {
                                 View &amp; Bid
                               </button>
                             )}
-                            <button onClick={() => toggleSave(job)}
-                              className={`px-3 py-1.5 rounded-lg text-sm font-semibold border transition-all flex items-center gap-1.5 ${isSaved ? 'bg-secondary/10 border-secondary text-secondary' : 'border-outline-variant text-on-surface-variant hover:bg-surface-container'}`}>
-                              <span className="material-symbols-outlined text-[18px]">{isSaved ? 'bookmark_added' : 'bookmark'}</span>
-                              {isSaved ? 'Saved' : 'Save'}
-                            </button>
+                            <div className="relative group/save">
+                              <button onClick={() => toggleSave(job)}
+                                className={`px-3 py-1.5 rounded-lg text-sm font-semibold border transition-all flex items-center gap-1.5 ${isSaved ? 'bg-secondary/10 border-secondary text-secondary' : 'border-outline-variant text-on-surface-variant hover:bg-surface-container'}`}>
+                                <span className="material-symbols-outlined text-[18px]">{isSaved ? 'bookmark_added' : 'bookmark'}</span>
+                                {isSaved ? 'Saved' : 'Save'}
+                              </button>
+                              {!user && (
+                                <div className="absolute bottom-full right-0 mb-2 w-44 pointer-events-none opacity-0 group-hover/save:opacity-100 transition-opacity duration-200 z-20">
+                                  <div className="bg-slate-800 text-white text-xs font-medium rounded-lg px-3 py-2 text-center shadow-lg">
+                                    Log in to save jobs
+                                  </div>
+                                  <div className="w-2.5 h-2.5 bg-slate-800 rotate-45 absolute -bottom-1 right-5" />
+                                </div>
+                              )}
+                            </div>
                           </div>
                         </div>
                       </div>
