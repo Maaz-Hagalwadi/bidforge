@@ -11,7 +11,6 @@ import { PublicHeader } from '@/components/landing/PublicHeader';
 import { useForceLightMode } from '@/components/landing/useForceLightMode';
 import { Footer } from '@/components/Footer';
 import { ProfileDropdown } from '@/components/ui/ProfileDropdown';
-import { PageLoader } from '@/components/ui/PageLoader';
 import { MobileNavDrawer } from '@/components/MobileNavDrawer';
 import type { JobResponse, SpringPage } from '@/types/job';
 import { ProPlanCard } from '@/components/ui/ProPlanCard';
@@ -627,7 +626,31 @@ export default function BrowseJobs() {
 
             {/* Content */}
             {loading ? (
-              <PageLoader message="Finding matching jobs…" />
+              <div className="space-y-4">
+                {Array.from({ length: 5 }).map((_, i) => (
+                  <div key={i} className="tonal-card rounded-xl border border-outline-variant p-5 space-y-3 animate-pulse">
+                    <div className="flex items-center gap-2">
+                      <div className="h-3 w-24 bg-slate-200 dark:bg-white/10 rounded-full" />
+                      <div className="h-3 w-16 bg-slate-200 dark:bg-white/10 rounded-full" />
+                    </div>
+                    <div className="h-5 w-2/3 bg-slate-200 dark:bg-white/10 rounded-full" />
+                    <div className="flex gap-2">
+                      {Array.from({ length: 4 }).map((_, j) => (
+                        <div key={j} className="h-5 w-16 bg-slate-200 dark:bg-white/10 rounded-full" />
+                      ))}
+                    </div>
+                    <div className="h-4 w-full bg-slate-100 dark:bg-white/5 rounded" />
+                    <div className="h-4 w-5/6 bg-slate-100 dark:bg-white/5 rounded" />
+                    <div className="flex items-center justify-between pt-1">
+                      <div className="h-5 w-28 bg-slate-200 dark:bg-white/10 rounded-full" />
+                      <div className="flex gap-2">
+                        <div className="h-8 w-24 bg-slate-200 dark:bg-white/10 rounded-lg" />
+                        <div className="h-8 w-20 bg-slate-200 dark:bg-white/10 rounded-lg" />
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
             ) : jobs.length === 0 ? (
               <div className="tonal-card rounded-xl flex flex-col items-center gap-4 py-20 text-center">
                 <span className="material-symbols-outlined text-5xl text-slate-600 dark:text-slate-300">search_off</span>
